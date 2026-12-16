@@ -85,6 +85,10 @@ public sealed class TerminalView : Control
     // Where the cursor was at the last draw. Only the render thread uses them.
     private int _drawnCursorX = -1;
     private int _drawnCursorY = -1;
+    private bool _caretInView;
+
+    // The client the input method composes into. Kept whatever the platform, see the constructor.
+    private KeyboardClient? _ime;
 
     public TerminalSession? Session => _session;
 
@@ -552,12 +556,15 @@ public sealed class TerminalView : Control
         DragDrop.AddDragOverHandler(this, (_, e) => e.DragEffects = _session is not null && e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None);
         DragDrop.AddDropHandler(this, OnFilesDropped);
 
-        // What makes a phone bring its keyboard up when the terminal is tapped.
-        if (AppServices.MobileLayout)
-        {
-            var client = _keyboard = new KeyboardClient(this);
-            AddHandler(TextInputMethodClientRequestedEvent, (_, e) => e.Client = client);
-        }
+        // The terminal has to hand the window an input method client whether or not it is a phone. Without one,
+        // Avalonia's Win32 backend associates a null IME context with the window (ImmAssociateContext(hwnd, 0)),
+        // and while the terminal has the focus a Chinese, Japanese or Korean keyboard cannot compose at all: no
+        // candidate window opens and the letters meant for it go to the shell as they are typed.
+        _ime = new KeyboardClient(this);
+        AddHandler(TextInputMethodClientRequestedEvent, (_, e) => e.Client = _ime);
+
+        // On a phone the same client is what brings the on-screen keyboard up when the terminal is tapped.
+        if (AppServices.MobileLayout) _keyboard = _ime;
 
         // On a touch screen two fingers resize the text. The size is applied once they lift.
         GestureRecognizers.Add(new PinchGestureRecognizer());
@@ -710,7 +717,22 @@ public sealed class TerminalView : Control
 
         public override string SurroundingText => string.Empty;
 
-        public override Rect CursorRectangle => new(0, Math.Max(0, owner.Bounds.Height - 1), 1, 1);
+        /// <summary>
+        /// Where the text is being typed, so the candidate window of an input method opens under the cursor in the
+        /// terminal rather than in a corner of it. Told of every move, in case the input method is composing.
+        /// </summary>
+        public override Rect CursorRectangle
+        {
+            get
+            {
+                TerminalFonts? fonts = owner._renderer?.Fonts;
+                if (fonts is null || !owner._caretInView) return new(0, Math.Max(0, owner.Bounds.Height - 1), 1, 1);
+                return new Rect(owner._drawnCursorX * fonts.CellWidth, owner._drawnCursorY * fonts.CellHeight, fonts.CellWidth, fonts.CellHeight);
+            }
+        }
+
+        /// <summary>Called once per draw, under the cursor's new place on screen.</summary>
+        public void CaretMoved() => RaiseCursorRectangleChanged();
 
         public override TextSelection Selection
         {
@@ -759,6 +781,8 @@ public sealed class TerminalView : Control
             {
                 owner._drawnCursorX = frame.CursorX;
                 owner._drawnCursorY = frame.CursorY;
+                owner._caretInView = frame.CursorInView;
+                owner._ime?.CaretMoved();
                 if (frame.CursorBlinking) Dispatcher.UIThread.Post(owner.RestartBlink);
             }
 
