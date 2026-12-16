@@ -155,6 +155,32 @@ public static class ReportedDirectory
         return path.Replace('/', '\\');
     }
 
+    /// <summary>
+    /// The folder a shell on another computer reported, as that computer writes it. Nothing is checked here: the
+    /// path belongs to the server, and only the server can say whether it is there.
+    /// </summary>
+    public static string? ToRemotePath(string reported)
+    {
+        string path = reported.Trim();
+        if (path.StartsWith(FileScheme, StringComparison.OrdinalIgnoreCase))
+        {
+            int slash = path.IndexOf('/', FileScheme.Length);
+            if (slash < 0) return null;
+
+            try
+            {
+                path = Uri.UnescapeDataString(path[slash..]);
+            }
+            catch (UriFormatException)
+            {
+                return null;
+            }
+        }
+
+        if (path.Length == 0 || path.Contains('\0') || path[0] != '/') return null;
+        return path;
+    }
+
     /// <summary>The name of the git repository a folder belongs to, or null if it is not in one.</summary>
     public static string? RepositoryName(string folder)
     {
@@ -191,11 +217,11 @@ public static class ShellIntegration
     /// shown only when there is a command to run, so an empty line does not count as one.
     /// </summary>
     public const string Bash =
-        """ if [ -z "$ELIO_SHELL_INTEGRATION" ]; then ELIO_SHELL_INTEGRATION=1; __elio_prompt() { local s=$?; printf '\033]133;D;%s\007\033]133;A\007' "$s"; return $s; }; PROMPT_COMMAND="__elio_prompt${PROMPT_COMMAND:+;$PROMPT_COMMAND}"; PS0="${PS0}"'\e]133;C\a'; PS1="${PS1}"'\[\e]133;B\a\]'; fi""";
+        """ if [ -z "$ELIO_SHELL_INTEGRATION" ]; then ELIO_SHELL_INTEGRATION=1; __elio_prompt() { local s=$?; printf '\033]7;file://%s%s\033\\' "${HOSTNAME:-localhost}" "$PWD"; printf '\033]133;D;%s\007\033]133;A\007' "$s"; return $s; }; PROMPT_COMMAND="__elio_prompt${PROMPT_COMMAND:+;$PROMPT_COMMAND}"; PS0="${PS0}"'\e]133;C\a'; PS1="${PS1}"'\[\e]133;B\a\]'; fi""";
 
     /// <summary>For zsh, through its hooks for "before a prompt" and "before a command runs".</summary>
     public const string Zsh =
-        """ if [[ -z "$ELIO_SHELL_INTEGRATION" ]]; then ELIO_SHELL_INTEGRATION=1; __elio_precmd() { print -Pn '\e]133;D;%?\a\e]133;A\a' }; __elio_preexec() { print -n '\e]133;C\a' }; autoload -Uz add-zsh-hook; add-zsh-hook precmd __elio_precmd; add-zsh-hook preexec __elio_preexec; PS1="${PS1}"$'%{\e]133;B\a%}'; fi""";
+        """ if [[ -z "$ELIO_SHELL_INTEGRATION" ]]; then ELIO_SHELL_INTEGRATION=1; __elio_precmd() { print -Pn '\e]7;file://%s%s\a' "$HOST" "$PWD"; print -Pn '\e]133;D;%?\a\e]133;A\a' }; __elio_preexec() { print -n '\e]133;C\a' }; autoload -Uz add-zsh-hook; add-zsh-hook precmd __elio_precmd; add-zsh-hook preexec __elio_preexec; PS1="${PS1}"$'%{\e]133;B\a%}'; fi""";
 
     /// <summary>
     /// For PowerShell 5.1 and later. The prompt function is wrapped to mark the end of the last command

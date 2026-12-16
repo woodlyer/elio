@@ -356,6 +356,7 @@
   "Letter spacing": "字距",
   "Line spacing": "行距",
   "Add the common rules": "添加常用规则",
+  "Open a server's files beside its terminal": "连接服务器时在旁边打开文件面板",
   "Text to highlight (one per line: #ff5555 error, or #ff5555/#330000 for a background)": "要高亮的文本（每行一条：#ff5555 error，带底色写 #ff5555/#330000）",
   "Simple window: servers and terminals only (applies after a restart)": "简洁窗口：只保留服务器与终端（重启后生效）",
   "Get access keys": "获取访问密钥",

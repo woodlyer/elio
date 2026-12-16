@@ -501,6 +501,12 @@ public sealed class AppSettings : IVersionedFile
     public bool SeedSuggestionsFromShellHistory { get; set; }
     public bool RightClickPaste { get; set; }
 
+    /// <summary>
+    /// Whether the files of a server open beside it as soon as it is connected, as a file browser on the side
+    /// does in other clients. Off leaves them one right-click away, on the pane's menu.
+    /// </summary>
+    public bool OpenFilesWithSsh { get; set; } = true;
+
     /// <summary>Whether the interface around the terminal is light. The terminal's own colors are its theme.</summary>
     public bool LightInterface { get; set; }
 

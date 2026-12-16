@@ -1942,6 +1942,7 @@ public sealed partial class WorkspaceView : UserControl
         pane.View.ConnectFailed += message => pane.Owner.OnConnectFailed(pane, message);
         pane.View.SessionEnded += () => pane.Owner.OnSessionEnded(pane);
         pane.View.SessionStarted += session => OnSessionStarted(pane, session);
+        pane.View.SessionStarted += _ => OpenFilesForNewSession(pane);
         pane.View.GridChanged += () => UpdateBar(pane);
         pane.View.GotFocus += (_, _) => pane.Owner.MakeActive(pane);
         pane.View.LinkRequested += link => _ = AppServices.OpenUrlAsync(pane.Owner, link);
@@ -2010,7 +2011,9 @@ public sealed partial class WorkspaceView : UserControl
             else Dispatcher.UIThread.Post(() => pane.Owner.OnAttention(pane, hit.Line));
         };
         session.ProgressChanged += progress => Dispatcher.UIThread.Post(() => pane.Owner.OnProgress(pane, progress));
-        if (pane.Host.Kind == HostKind.Local) session.WorkingDirectoryChanged += reported => Dispatcher.UIThread.Post(() => pane.Owner.OnDirectory(pane, reported));
+
+        // A shell that says where it is moves the tab's name, and the file browser of a server.
+        session.WorkingDirectoryChanged += reported => Dispatcher.UIThread.Post(() => pane.Owner.OnDirectory(pane, reported));
 
         HostEntry host = pane.Host;
 
@@ -2106,12 +2109,65 @@ public sealed partial class WorkspaceView : UserControl
     // Only a shell on this computer reports folders that mean something here, and even then WSL does not.
     private void OnDirectory(TerminalPane pane, string reported)
     {
+        if (pane.Host.Kind != HostKind.Local)
+        {
+            FollowRemoteDirectory(pane, reported);
+            return;
+        }
+
         if (ReportedDirectory.ToLocalPath(reported) is not string path || !Directory.Exists(path) || path == pane.CurrentDirectory) return;
 
         pane.CurrentDirectory = path;
         pane.Repository = ReportedDirectory.RepositoryName(path);
         if (AppServices.Settings.GroupTabsByRepository) GroupTabsByRepository();
         RebuildTabStrip();
+    }
+
+    /// <summary>
+    /// Moves the files of a server to the folder its shell says it is in, which is what a file browser on the side
+    /// of a terminal is expected to do. A shell has to be told to report its folder first: the palette does that,
+    /// and so does the shell integration the prompt marking writes.
+    /// </summary>
+    private void FollowRemoteDirectory(TerminalPane pane, string reported)
+    {
+        if (!AppServices.Settings.OpenFilesWithSsh) return;
+        if (ReportedDirectory.ToRemotePath(reported) is not string path) return;
+        if (pane.Tab is not WorkspaceTab tab) return;
+
+        foreach (ContentPane other in tab.AllPanes)
+        {
+            if (other is FilesPane files && files.Host.Id == pane.Host.Id && files.View.Remote.CurrentPath != path)
+                _ = files.View.Remote.NavigateAsync(path);
+        }
+    }
+
+    /// <summary>
+    /// Puts a server's files beside its terminal as soon as it is connected, as other clients do, unless the setting
+    /// is off or the tab already has a file browser.
+    /// </summary>
+    private void OpenFilesForNewSession(TerminalPane pane)
+    {
+        if (!AppServices.Settings.OpenFilesWithSsh || pane.Host.Kind != HostKind.Ssh) return;
+        if (pane.Tab is not WorkspaceTab tab || tab.AllPanes.Any(other => other is FilesPane)) return;
+
+        _ = OpenFilesForNewSessionAsync(tab, pane.Host);
+    }
+
+    private async Task OpenFilesForNewSessionAsync(WorkspaceTab tab, HostEntry host)
+    {
+        try
+        {
+            if (!_tabs.Contains(tab) || !await EnsureSecretsAsync(host)) return;
+
+            // The user may have opened one, or closed the tab, while the password was being sorted out.
+            if (!_tabs.Contains(tab) || tab.AllPanes.Any(other => other is FilesPane)) return;
+
+            InsertBeside(tab, CreateFilesPane(host, interactive: false), Orientation.Horizontal);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A file browser that cannot open must not take the terminal it was opened for with it.
+        }
     }
 
     /// <summary>
