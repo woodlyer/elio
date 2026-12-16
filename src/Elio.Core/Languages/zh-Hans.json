@@ -355,6 +355,7 @@
   "Font size": "字号",
   "Letter spacing": "字距",
   "Line spacing": "行距",
+  "Simple window: servers and terminals only (applies after a restart)": "简洁窗口：只保留服务器与终端（重启后生效）",
   "Get access keys": "获取访问密钥",
   "Get access keys for all devices…": "获取所有设备的访问密钥…",
   "Get the keys": "获取密钥",

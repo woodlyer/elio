@@ -213,6 +213,9 @@ public sealed class HostListView : UserControl
         layout.Children.Add(header);
         layout.Children.Add(_filter);
         Localtonet = new LocaltonetPanel(dialogs);
+
+        // A simple window is a list of servers and a terminal, with nothing above them that asks to be set up.
+        Localtonet.IsVisible = !AppServices.Settings.SimpleInterface;
         layout.Children.Add(Docked(Footer(), Dock.Bottom));
         layout.Children.Add(Docked(snippets, Dock.Bottom));
         layout.Children.Add(Docked(Localtonet, Dock.Bottom));
@@ -235,7 +238,8 @@ public sealed class HostListView : UserControl
 
     /// <summary>
     /// The way in to the things that otherwise only a key or the palette opens. They sit at the bottom of the list,
-    /// where the eye goes looking for settings.
+    /// where the eye goes looking for settings. A simple window keeps only the four that a server list and a
+    /// terminal need; the rest come back when the setting is turned off.
     /// </summary>
     private StackPanel Footer()
     {
@@ -250,21 +254,24 @@ public sealed class HostListView : UserControl
             return button;
         }
 
-        return new StackPanel
+        var entries = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 4,
             Margin = new Thickness(4, 10, 0, 0),
-            Children =
-            {
-                Entry(ElioStyle.IconGear, L.T("Settings"), "settings"),
-                Entry(ElioStyle.IconRefresh, L.T("Sync"), "sync"),
-                Entry(ElioStyle.IconPanes, L.T("Workspaces"), "workspaces"),
-                Entry(ElioStyle.IconKey, L.T("Keychain"), "keychain"),
-                Entry(ElioStyle.IconKeyboard, L.T("Keyboard shortcuts"), "shortcuts"),
-                Entry(ElioStyle.IconSearch, L.T("Command palette"), "palette"),
-            },
         };
+
+        entries.Children.Add(Entry(ElioStyle.IconGear, L.T("Settings"), "settings"));
+        if (!AppServices.Settings.SimpleInterface)
+        {
+            entries.Children.Add(Entry(ElioStyle.IconRefresh, L.T("Sync"), "sync"));
+            entries.Children.Add(Entry(ElioStyle.IconPanes, L.T("Workspaces"), "workspaces"));
+        }
+
+        entries.Children.Add(Entry(ElioStyle.IconKey, L.T("Keychain"), "keychain"));
+        entries.Children.Add(Entry(ElioStyle.IconKeyboard, L.T("Keyboard shortcuts"), "shortcuts"));
+        entries.Children.Add(Entry(ElioStyle.IconSearch, L.T("Command palette"), "palette"));
+        return entries;
     }
 
     /// <summary>Adds what a file of servers holds that is not here already: its groups, commands and identities too.</summary>

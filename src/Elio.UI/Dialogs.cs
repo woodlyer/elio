@@ -925,6 +925,7 @@ public sealed partial class DialogHost : Panel
         CheckBox copy = Check(L.T("Copy on select"), settings.CopyOnSelect, "copy");
         CheckBox paste = Check(L.T("Paste with right click"), settings.RightClickPaste, "paste");
         CheckBox light = Check(L.T("Light interface (applies after a restart)"), settings.LightInterface, "light");
+        CheckBox simple = Check(L.T("Simple window: servers and terminals only (applies after a restart)"), settings.SimpleInterface, "simple");
         CheckBox followSystem = Check(L.T("Switch theme when the system goes light or dark"), settings.FollowSystemTheme, "follow-system");
         var lightTheme = new ComboBox { ItemsSource = themes, SelectedIndex = Math.Max(0, themes.IndexOf(settings.LightTheme)), HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "light-theme" };
         CheckBox groupTabs = Check(L.T("Keep tabs of the same repository together"), settings.GroupTabsByRepository, "group-tabs");
@@ -977,6 +978,7 @@ public sealed partial class DialogHost : Panel
             settings.CopyOnSelect = copy.IsChecked == true;
             settings.RightClickPaste = paste.IsChecked == true;
             settings.LightInterface = light.IsChecked == true;
+            settings.SimpleInterface = simple.IsChecked == true;
             settings.FollowSystemTheme = followSystem.IsChecked == true;
             settings.LightTheme = themes[Math.Max(0, lightTheme.SelectedIndex)];
             settings.SummonKey = string.IsNullOrWhiteSpace(summon.Text) ? null : summon.Text.Trim();
@@ -1001,7 +1003,7 @@ public sealed partial class DialogHost : Panel
         };
         cancel.Click += (_, _) => result.TrySetResult(false);
 
-        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), sizeRow, lineRow, letterRow, light, ligatures, restore, updates, copy, paste, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, Field(L.T("Text to highlight (one per line: #ff5555 error)"), highlights), Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
+        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), sizeRow, lineRow, letterRow, light, simple, ligatures, restore, updates, copy, paste, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, Field(L.T("Text to highlight (one per line: #ff5555 error)"), highlights), Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
     }
 
     // Windows shows its own prompt, and waits for it, so this stays off the thread the window lives on.

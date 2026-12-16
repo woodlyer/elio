@@ -311,8 +311,23 @@ public partial class MainView : UserControl
 
     private IEnumerable<PaletteItem> HostItems() =>
         HostList.Hosts.Select(h => new PaletteItem(h.Name, HostListView.Describe(h), () => _ = Workspace.OpenAsync(h)))
-            .Concat(AppServices.Localtonet.Devices.Select(d => new PaletteItem(d.Name, L.T("Localtonet device"),() => _ = Workspace.OpenAsync(d))))
-            .Concat(AppServices.LocalShells.Select(s => new PaletteItem(s.Name, L.T("Local shell"),() => _ = Workspace.OpenAsync(s))));
+            .Concat(AppServices.Settings.SimpleInterface
+                ? Enumerable.Empty<PaletteItem>()
+                : AppServices.Localtonet.Devices.Select(d => new PaletteItem(d.Name, L.T("Localtonet device"), () => _ = Workspace.OpenAsync(d))))
+            .Concat(AppServices.LocalShells.Select(s => new PaletteItem(s.Name, L.T("Local shell"), () => _ = Workspace.OpenAsync(s))));
+
+    /// <summary>
+    /// What a simple window leaves out: the parts that want an account, a second window, or a workspace to be
+    /// understood before they are any use. They are all in the palette again once the setting is turned off.
+    /// </summary>
+    private static bool NotForASimpleWindow(PaletteItem item) =>
+        item.Detail == "Localtonet"
+        || item.Detail == L.T("Workspaces")
+        || item.Title == L.T("Sync")
+        || item.Title == L.T("Commands run by AI tools")
+        || item.Title == L.T("Watch a shared terminal")
+        || item.Title == L.T("Share this terminal / stop")
+        || item.Title == L.T("Share and let others type / stop");
 
     /// <summary>Asks which other server to put beside this one, and opens the files of both to copy between them.</summary>
     public async Task OpenFilesWithAnotherAsync(HostEntry? host)
@@ -490,6 +505,8 @@ public partial class MainView : UserControl
             .Where(s => SnippetScope.AppliesTo(s, inFront, AppServices.Library))
             .Select(s => new PaletteItem(s.Name, s.Folder is { Length: > 0 } folder ? folder : L.T("Command"), () => _ = RunSnippetAsync(s))));
         items.AddRange(HostItems());
+
+        if (AppServices.Settings.SimpleInterface) items.RemoveAll(NotForASimpleWindow);
 
         if (await Dialogs.ChooseAsync(items, L.T("Search for a command or server")) is PaletteItem chosen) chosen.Run();
     }

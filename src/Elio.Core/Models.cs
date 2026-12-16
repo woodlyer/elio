@@ -500,6 +500,13 @@ public sealed class AppSettings : IVersionedFile
     public bool LightInterface { get; set; }
 
     /// <summary>
+    /// Whether the window offers only what a list of servers and a terminal need. Sync, cloud devices, workspaces and
+    /// sharing are left out of the sidebar, the menu and the palette when it is on, and come back when it is off.
+    /// Read once when the window is built, so a change to it applies the next time Elio starts.
+    /// </summary>
+    public bool SimpleInterface { get; set; } = true;
+
+    /// <summary>
     /// Whether Elio stays shut until the device's own check succeeds: fingerprint, face or passcode. Only a phone
     /// offers it. It is a screen lock on top of the vault, which is protected the same with or without it.
     /// </summary>
