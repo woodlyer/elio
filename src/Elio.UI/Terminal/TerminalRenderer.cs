@@ -20,7 +20,7 @@ internal sealed record InputHighlight(int StartColumn, int StartRow, Func<string
 /// Draws a terminal. Each row keeps what it needs to draw itself, and only rows the engine reports
 /// as changed are rebuilt. Used only on the render thread.
 /// </summary>
-internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IReadOnlyList<(Regex Pattern, uint Color)> highlights, uint selectionColor) : IDisposable
+internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IReadOnlyList<HighlightStyle> highlights, uint selectionColor) : IDisposable
 {
     private sealed class RowLayer
     {
@@ -39,7 +39,9 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
         }
     }
 
-    private const uint HighlightAlpha = 0x70000000;
+    // What a highlight rule's background is drawn at. Stronger than a tint, so that a failure stands out, and still
+    // short of opaque, so that the colors of the characters under it can be seen.
+    private const uint HighlightAlpha = 0xA0000000;
 
     // Matches of a search are tinted with the color of a selection, which is what the match the search is on becomes.
     private const uint SearchAlpha = 0xA0000000;
@@ -379,10 +381,11 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
         // The row is made again as the engine has it, which is not how a line being typed was painted.
         if (_paintedRows.Remove(y)) _paintedKey = null;
 
-        LayOut(_rows[y], cells);
+        // Laid out from the copy, which the highlight rules color in place before the text is turned into glyphs.
+        LayOut(_rows[y], _cells[y]);
     }
 
-    private void LayOut(RowLayer row, ReadOnlySpan<TerminalCell> cells)
+    private void LayOut(RowLayer row, Span<TerminalCell> cells)
     {
         row.Clear();
         BuildBackgrounds(row, cells);
@@ -494,7 +497,12 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
         _paintedKey = null;
     }
 
-    private void BuildHighlights(RowLayer row, ReadOnlySpan<TerminalCell> cells)
+    /// <summary>
+    /// Colors the parts of a row that a highlight rule asks for, and paints the background it asks for behind them.
+    /// The cell colors are changed in the copy the row is drawn from, so the text is turned into glyphs in the new
+    /// colors, and a run of one color ends where a match begins.
+    /// </summary>
+    private void BuildHighlights(RowLayer row, Span<TerminalCell> cells)
     {
         if (_rowText.Length < cells.Length) _rowText = new char[cells.Length];
 
@@ -510,9 +518,14 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
 
         if (!any) return;
 
-        foreach (var (pattern, color) in highlights)
-            foreach (ValueMatch match in pattern.EnumerateMatches(text))
-                row.Highlights.Add((match.Index * fonts.CellWidth, match.Length * fonts.CellWidth, color));
+        foreach (HighlightStyle rule in highlights)
+        {
+            foreach (ValueMatch match in rule.Pattern.EnumerateMatches(text))
+            {
+                for (int i = match.Index; i < match.Index + match.Length && i < cells.Length; i++) cells[i].Foreground = rule.Foreground;
+                if (rule.Background != 0) row.Highlights.Add((match.Index * fonts.CellWidth, match.Length * fonts.CellWidth, rule.Background));
+            }
+        }
     }
 
     private void BuildBackgrounds(RowLayer row, ReadOnlySpan<TerminalCell> cells)

@@ -11,7 +11,7 @@ public static class AppServices
     private static readonly JsonFileStore<AppSettings> SettingsStore = Stores.Settings();
     private static readonly JsonFileStore<SessionLayout> LayoutStore = Stores.Layout();
     private static readonly JsonFileStore<HostLibrary> HostStore = Stores.Hosts();
-    private static List<(Regex Pattern, uint Color)>? _highlights;
+    private static List<HighlightStyle>? _highlights;
 
     public static KnownHosts KnownHosts { get; } = new();
 
@@ -194,24 +194,7 @@ public static class AppServices
     /// </summary>
     public static void PreviewSettings() => SettingsChanged?.Invoke();
 
-    private static List<(Regex Pattern, uint Color)> CompileHighlights()
-    {
-        var compiled = new List<(Regex Pattern, uint Color)>();
-        foreach (HighlightRule rule in Settings.Highlights)
-        {
-            try
-            {
-                // Output comes from the server, so a pattern must never be able to stall on it.
-                compiled.Add((new Regex(rule.Pattern, RegexOptions.NonBacktracking | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), rule.Color));
-            }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
-            {
-                // A pattern that can't be used costs that one rule, not the terminal.
-            }
-        }
-
-        return compiled;
-    }
+    private static List<HighlightStyle> CompileHighlights() => HighlightRules.Compile(Settings.Highlights);
 
     private static readonly string HistoryPath = Path.Combine(ElioPaths.DataDirectory, "history.txt");
 

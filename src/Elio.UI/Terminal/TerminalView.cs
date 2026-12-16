@@ -17,8 +17,12 @@ using MouseButton = Elio.Terminal.MouseButton;
 
 namespace Elio.UI.Terminal;
 
+/// <summary>A rule to color terminal output by: what to look for, and the colors the match is drawn in.</summary>
+/// <param name="Background">A color to paint behind the match, or 0 to leave the program's own background.</param>
+public readonly record struct HighlightStyle(Regex Pattern, uint Foreground, uint Background);
+
 /// <summary>How a terminal looks and reacts.</summary>
-public sealed record TerminalAppearance(double FontSize, double LineSpacing, double LetterSpacing, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<(Regex Pattern, uint Color)> Highlights)
+public sealed record TerminalAppearance(double FontSize, double LineSpacing, double LetterSpacing, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<HighlightStyle> Highlights)
 {
     public static TerminalAppearance Default { get; } = new(14, 0, 0, true, TerminalTheme.Default, false, false, []);
 }

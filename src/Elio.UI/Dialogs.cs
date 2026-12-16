@@ -962,6 +962,16 @@ public sealed partial class DialogHost : Panel
         TextBox summon = Input(settings.SummonKey, tag: "summon");
         CheckBox fromTop = Check(L.T("Drop the window down from the top of the screen"), settings.SummonFromTop, "summon-top");
         TextBox highlights = MultiLine(string.Join('\n', settings.Highlights.Select(FormatHighlight)), "highlights");
+        Button presets = MakeButton(L.T("Add the common rules"), primary: false);
+        presets.Tag = "highlight-presets";
+        presets.Click += (_, _) =>
+        {
+            var written = (highlights.Text ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(ParseHighlight).ToList();
+            var lines = written.Select(FormatHighlight).ToList();
+            foreach (HighlightRule rule in HighlightPresets.Create())
+                if (!written.Any(existing => string.Equals(existing.Pattern, rule.Pattern, StringComparison.Ordinal))) lines.Add(FormatHighlight(rule));
+            highlights.Text = string.Join('\n', lines);
+        };
         TextBox triggers = MultiLine(string.Join('\n', settings.Triggers), "triggers");
         Button save = MakeButton(L.T("Save"), primary: true);
         Button cancel = MakeButton(L.T("Cancel"), primary: false);
@@ -1003,7 +1013,7 @@ public sealed partial class DialogHost : Panel
         };
         cancel.Click += (_, _) => result.TrySetResult(false);
 
-        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), sizeRow, lineRow, letterRow, light, simple, ligatures, restore, updates, copy, paste, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, Field(L.T("Text to highlight (one per line: #ff5555 error)"), highlights), Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
+        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), sizeRow, lineRow, letterRow, light, simple, ligatures, restore, updates, copy, paste, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, Field(L.T("Text to highlight (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
     }
 
     // Windows shows its own prompt, and waits for it, so this stays off the thread the window lives on.
@@ -1122,15 +1132,33 @@ public sealed partial class DialogHost : Panel
 
     private const uint DefaultHighlightColor = 0xE0AF68;
 
-    private static string FormatHighlight(HighlightRule rule) => $"#{rule.Color:x6} {rule.Pattern}";
+    /// <summary>
+    /// A rule as it is written in Settings: the color the text is drawn in, then the color behind it when there is one
+    /// after a slash, then the text or pattern. "#ff5555/#3a1111 \\berror\\b" marks errors in red on a dark red.
+    /// </summary>
+    private static string FormatHighlight(HighlightRule rule) =>
+        rule.Background == 0 ? $"#{rule.Color:x6} {rule.Pattern}" : $"#{rule.Color:x6}/#{rule.Background:x6} {rule.Pattern}";
 
     private static HighlightRule ParseHighlight(string line)
     {
+        line = line.Trim();
         int space = line.IndexOf(' ');
-        if (line.StartsWith('#') && space == 7 && uint.TryParse(line.AsSpan(1, 6), System.Globalization.NumberStyles.HexNumber, null, out uint color))
-            return new HighlightRule { Color = color, Pattern = line[8..].Trim() };
+        if (!line.StartsWith('#') || space < 8) return new HighlightRule { Color = DefaultHighlightColor, Pattern = line };
 
-        return new HighlightRule { Color = DefaultHighlightColor, Pattern = line };
+        string[] colors = line[1..space].Split('/');
+        if (!TryHighlightColor(colors[0], out uint color)) return new HighlightRule { Color = DefaultHighlightColor, Pattern = line };
+
+        var rule = new HighlightRule { Color = color, Pattern = line[(space + 1)..].Trim() };
+        if (rule.Pattern.Length == 0) return new HighlightRule { Color = DefaultHighlightColor, Pattern = line };
+        if (colors.Length > 1 && TryHighlightColor(colors[1], out uint background)) rule.Background = background;
+        return rule;
+    }
+
+    private static bool TryHighlightColor(string text, out uint color)
+    {
+        string digits = text.TrimStart('#');
+        color = 0;
+        return digits.Length == 6 && uint.TryParse(digits, System.Globalization.NumberStyles.HexNumber, null, out color);
     }
 
     /// <summary>A searchable list of commands. Returns the chosen one, or null if dismissed.</summary>

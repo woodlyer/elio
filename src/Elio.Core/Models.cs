@@ -246,11 +246,16 @@ public sealed class Snippet
     public DateTime ModifiedUtc { get; set; }
 }
 
-/// <summary>Text to mark in terminal output, with the color to mark it in.</summary>
+/// <summary>Text to mark in terminal output, with the colors to mark it in.</summary>
 public sealed class HighlightRule
 {
     public string Pattern { get; set; } = string.Empty;
+
+    /// <summary>The color the matched text itself is drawn in, as 0xRRGGBB.</summary>
     public uint Color { get; set; }
+
+    /// <summary>The color painted behind it, or 0 to leave the background as the program drew it.</summary>
+    public uint Background { get; set; }
 }
 
 public sealed class HostGroup
@@ -527,7 +532,7 @@ public sealed class AppSettings : IVersionedFile
 
     /// <summary>Whether the window drops down from the top of the screen when summoned.</summary>
     public bool SummonFromTop { get; set; }
-    public List<HighlightRule> Highlights { get; set; } = [];
+    public List<HighlightRule> Highlights { get; set; } = HighlightPresets.Create();
 
     /// <summary>
     /// Words or regular expressions to watch every terminal's output for. A line that matches marks its tab and asks
