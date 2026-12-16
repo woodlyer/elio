@@ -1094,6 +1094,14 @@ public sealed class TerminalView : Control
         e.Handled = true;
         bool up = e.Delta.Y > 0;
 
+        // Holding Ctrl turns the wheel into a way to make the text bigger or smaller, as every other terminal does,
+        // so that the history is still there for the plain wheel. A step of a tenth is what the pinch makes too.
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            ZoomRequested?.Invoke(up ? 1.1 : 1 / 1.1);
+            return;
+        }
+
         if (_session.MouseTracking)
         {
             ReportMouse(MouseAction.Press, up ? MouseButton.WheelUp : MouseButton.WheelDown, e.KeyModifiers, e.GetPosition(this), anyPressed: false);
