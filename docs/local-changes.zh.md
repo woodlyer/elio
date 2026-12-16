@@ -29,6 +29,9 @@
 | `98b49ee` Show the text size, line spacing and letter spacing as sliders | 设置面板三条滑杆 + 实时预览 + 取消回滚 | `Dialogs.cs`、`AppServices.cs`、`zh-Hans.json` |
 | `bbee66d` Make Ctrl and the wheel change the text size | `Ctrl + 滚轮` 缩放 | `TerminalView.cs` |
 | `4f061ad` Leave the account, cloud and workspace parts out of a simple window | 简洁窗口开关（默认开） | `Models.cs`、`HostListView.cs`、`MainView.axaml.cs`、`Dialogs.cs`、`zh-Hans.json` |
+| `75348e2` Let the input method keep the keys while it is composing | 组字期间按键不再转发给 shell（Backspace 只删拼音） | `TerminalView.cs` |
+| `13d5f8d` Color the words that matter in the output, as a terminal client does | 高亮规则：前景色 + 可选底色、整词匹配、中文按字面匹配、预设规则 | `Models.cs`、`HighlightPresets.cs`、`HighlightRules.cs`、`TerminalRenderer.cs`、`TerminalView.cs`、`AppServices.cs`、`Dialogs.cs`、`tests/HighlightRulesTests.cs` |
+| `2dd458e` Put a server's files beside its terminal, and let them follow the shell | SSH 会话自动在旁边打开文件面板；远端 cwd 跟随（OSC 7） | `Models.cs`、`WorkspaceView.cs`、`TerminalText.cs`、`Dialogs.cs` |
 
 ### 提交 1：中文输入的根因
 
@@ -71,6 +74,35 @@ Baseline   = round((-Ascent + lineSpacing / 2) * scale) / scale;   // 文字在�
 
 改动在下一次启动窗口时生效（和"浅色界面"一致）。
 
+### 提交 5：组字期间的按键
+
+`SupportsPreedit` 改成 `true` 之后，Avalonia 会把正在组的那串字（拼音）通过 `SetPreeditText` 告诉客户端。
+`TerminalView` 记下它，并在 `OnKeyDown` / `OnKeyUp` 里**先于一切处理**把按键标成已处理并返回：
+组字期间 Backspace 只删除拼音字母，不会删掉终端里已有的字；Enter、方向键也不会被送两遍。
+终端自己不画组字串（系统输入法的小窗照旧显示），`SetPreeditText(null)` 一到就恢复转发。
+
+### 提交 6：高亮规则
+
+原来的规则只能给匹配项加一层底色，而且必须写成正则。现在一条规则的格式是
+
+```
+#ff5555 错误                      # 前景色 + 要匹配的字（纯字母数字按整词匹配）
+#ff6b6b/#3a1111 (error|fatal)   # 前景色/底色 + 正则
+错误                              # 不带颜色就用心里的默认色
+```
+
+- 纯字母数字的词会被 `...` 包起来，`error` 不会命中 `errors`；含正则元字符或**非 ASCII（中文等）**的按字面/正则直接匹配（中文没有词的边界）。
+- 匹配的格子**前景色**被改掉（`TerminalRenderer.BuildHighlights` 写进该行的格子副本，`BuildText` 会在颜色变化处断开文本 blob），底色则用 `HighlightAlpha`（0xA0）画一层。
+- 新装用户的默认规则由 `Core/HighlightPresets.cs` 提供：错误（红/暗红底）、警告（琥珀）、成功（绿）、info（蓝）、debug（灰）、IP（紫）、URL（蓝）、耗时（灰）；老配置可在设置里点「添加常用规则」追加。
+- 规则编译抽到 `Elio.UI/Terminal/HighlightRules.cs`，并补了 6 个单元测试。
+
+### 提交 7：SFTP 面板与远端跟随
+
+- `AppSettings.OpenFilesWithSsh`（默认 `true`）：SSH 会话连上后，如果这个标签页还没有文件面板，就在右边插入一个（`WorkspaceView.OpenFilesForNewSessionAsync`，失败不影响终端）。
+- 远端 cwd 跟随：`TerminalSession.WorkingDirectoryChanged`（OSC 7）以前只喂给本地终端，现在远端也接；`ReportedDirectory.ToRemotePath` 取 `file://host/path` 里的路径交给 `FilePanel.NavigateAsync`。
+- 远端 shell 不会自己发 OSC 7，所以 `ShellIntegration.Bash` / `Zsh` 里补了 `printf ']7;file://%s%s\' ...`。**需要先用命令面板里的「Mark commands in this shell」把集成打进远端 shell**，这一步之后文件夹才跟随（和 OSC 133 的 prompt 跳转同一个开关）。
+- 设置里可以关掉自动打开（`Open a server's files beside its terminal`）。
+
 ## 三、构建、测试、打包
 
 需要 .NET 10 SDK（仓库是 `net10.0`；本机 SDK 9.0.304 不够）。
@@ -107,7 +139,10 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 4. **字距**：字距拖到 1 时字符之间出现空隙；`vim` 里的表格线仍对齐（不超过 1 建议不动）。
 5. **取消不落盘**：改三个滑杆后按取消 → 终端立刻回到原字号/行距；再进设置确认滑杆还是原值。
 6. **简洁窗口**：默认看不到 Localtonet 面板和 Sync/工作区按钮；设置里关掉"简洁窗口"后重启 → 全部回来。
-7. **老行为**：滚动历史、选区复制、`vim`、`btop`、中文粘贴、SSH 密码自动填充都没变。
+7. **中文退格**：输入法里打 `nihao`，按 Backspace 只删拼音字母，终端里已有的字不动；再按 Enter 上屏，只上屏一次。
+8. **高亮**：`echo ERROR failure at 10.0.0.1 WARN deprecated INFO https://example.com done 12ms` 一行里，错误红/暗红底、WARN 琥珀、IP 紫、URL 蓝、`12ms` 灰；设置里点「添加常用规则」可给老配置补上。
+9. **SFTP**：双击一台 SSH 服务器 → 连上后右侧自动出现文件面板；在终端里 `cd /var/log` 并按回车（先执行过一次「Mark commands in this shell」）→ 文件面板跟到 `/var/log`。
+10. **老行为**：滚动历史、选区复制、`vim`、`btop`、中文粘贴、SSH 密码自动填充都没变。
 
 ## 五、已知限制 / 坑
 
@@ -117,6 +152,9 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 - **行距会切块字符**：`▀▄█` 这类块元素按 `CellHeight` 画，加了行距后行与行之间会出现 1–3px 缝隙，
   `btop`/`htop` 的边框能看出来。要彻底解决得按 ghostty 的做法把块字符自己扩高。
 - **字距不要贪大**：等宽格子里额外加宽会让 `vim` 的表格、box-drawing 线错位，建议 ≤ 1px。
+- **远端跟随要先装 shell 集成**：远端 shell 不会自发 OSC 7；不执行「Mark commands in this shell」时文件面板只跟随你手动点开的目录。
+- **高亮是按行匹配**：一个词跨行断开就不算一次匹配；规则过多、行很长时会有额外开销（用的是 NonBacktracking 正则，不会回溯卡死）。
+- **组字串不内联**（仍未做）：拼音由系统输入法的小窗显示，终端内部不画；要做到 VS Code 那样需在 `TerminalRenderer` 里把 preedit 画在光标右侧。
 - **简洁窗口是启动时读取**：和 `LightInterface` 一样，改完要重启；想在运行中切换就得重建侧栏。
 - **单文件 + Trim**：如果以后加了反射重的功能（序列化私有类型、插件），可能被裁掉，
   届时在 csproj 里加 `TrimmerRootAssembly`。
@@ -140,7 +178,7 @@ git merge upstream/main          # 或 git rebase upstream/main，按提交粒�
 ## 七、下一阶段待办（优先级自定）
 
 1. **把中文用起来顺手**：设置面板加"界面语言"快捷入口（现在藏在设置第二行），并让 `语言` 改动不必重启。
-2. **preedit 内联**（见"已知限制"），顺便把候选窗位置在滚动历史时隐藏（`CursorInView` 已具备）。
+2. **preedit 内联**（见"已知限制"），顺便把候选窗位置在滚动历史时隐藏（`CursorInView` 已具备）；预览串也可以顺便做「候选词高亮」。
 3. **每会话字号**：`AppSettings.FontSize` 目前是全局的；要按服务器存，需给 `HostEntry` 加 override，
    在 `WorkspaceView.cs:1948` 组装 `TerminalAppearance` 时合并（参考 VelaShell 的 `SessionTerminalSettings`）。
 4. **SFTP 打磨**：双击编辑回传、跟随 cwd 已有，缺的是"保存即上传"的可靠性提示与冲突处理。
