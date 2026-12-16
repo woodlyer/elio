@@ -90,6 +90,10 @@ public sealed class TerminalView : Control
     // The client the input method composes into. Kept whatever the platform, see the constructor.
     private KeyboardClient? _ime;
 
+    // What the input method is composing right now, if anything. Kept only so that the keys it is using can be told
+    // apart from the ones meant for the shell.
+    private string? _composing;
+
     public TerminalSession? Session => _session;
 
     public TerminalAppearance Appearance
@@ -711,7 +715,20 @@ public sealed class TerminalView : Control
         /// <summary>Asks the system to bring the on-screen keyboard up.</summary>
         public void Show() => RaiseInputPaneActivationRequested();
 
-        public override bool SupportsPreedit => false;
+        public override bool SupportsPreedit => true;
+
+        /// <summary>
+        /// The letters the input method has not turned into characters yet, in pinyin or kana for example. The
+        /// terminal does not draw them (the input method shows its own window), but while there are some the keys
+        /// belong to it: it is what Backspace shortens, and what Enter or Space turns into a character.
+        /// </summary>
+        public override void SetPreeditText(string? preeditText, int? cursorPos)
+        {
+            string? composing = string.IsNullOrEmpty(preeditText) ? null : preeditText;
+            if (owner._composing == composing) return;
+            owner._composing = composing;
+            owner.InvalidateVisual();
+        }
 
         public override bool SupportsSurroundingText => false;
 
@@ -1230,6 +1247,16 @@ public sealed class TerminalView : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+
+        // While an input method is composing, the keys are its own. Backspace takes a letter off the pinyin it is
+        // building, and Enter turns what is there into a character. Sending them on to the shell as well is what
+        // made Backspace delete a character that was already there, and Enter run half a line.
+        if (_composing is not null)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (_session is null) return;
         RestartBlink();
 
@@ -1293,6 +1320,7 @@ public sealed class TerminalView : Control
     protected override void OnKeyUp(KeyEventArgs e)
     {
         base.OnKeyUp(e);
+        if (_composing is not null) return;
         if (_session is null || !KeyMap.TryGet(e.PhysicalKey, e.Key, out TerminalKey key) || !_held.Remove(key)) return;
 
         bool sent = false;
