@@ -431,6 +431,18 @@ public sealed class AppSettings : IVersionedFile
     /// <summary>The language tag the interface is shown in. Null follows the operating system.</summary>
     public string? Language { get; set; }
     public double FontSize { get; set; } = 14;
+
+    /// <summary>
+    /// Extra pixels of height each line in the terminal is given, on top of what the font itself asks for. A few
+    /// pixels make a screen of text easier to read; too many and more than the lines of a boxed program show.
+    /// </summary>
+    public double TerminalLineSpacing { get; set; } = 2;
+
+    /// <summary>
+    /// Extra pixels after each character in the terminal. Kept small: a grid of characters that are wider than the
+    /// font draws them no longer lines up with the boxes programs draw out of block characters.
+    /// </summary>
+    public double TerminalLetterSpacing { get; set; }
     public bool Ligatures { get; set; } = true;
     public bool RestoreSessions { get; set; } = true;
     public bool CopyOnSelect { get; set; }

@@ -18,9 +18,9 @@ using MouseButton = Elio.Terminal.MouseButton;
 namespace Elio.UI.Terminal;
 
 /// <summary>How a terminal looks and reacts.</summary>
-public sealed record TerminalAppearance(double FontSize, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<(Regex Pattern, uint Color)> Highlights)
+public sealed record TerminalAppearance(double FontSize, double LineSpacing, double LetterSpacing, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<(Regex Pattern, uint Color)> Highlights)
 {
-    public static TerminalAppearance Default { get; } = new(14, true, TerminalTheme.Default, false, false, []);
+    public static TerminalAppearance Default { get; } = new(14, 0, 0, true, TerminalTheme.Default, false, false, []);
 }
 
 /// <summary>Opens a connection for a terminal of the given size.</summary>
@@ -671,7 +671,7 @@ public sealed class TerminalView : Control
     private void CreateRenderer()
     {
         double scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        _renderer = new TerminalRenderer(TerminalFonts.For(scale, _appearance.FontSize), _appearance.Ligatures, _appearance.Highlights, _appearance.Theme.SelectionBackground);
+        _renderer = new TerminalRenderer(TerminalFonts.For(scale, _appearance.FontSize, _appearance.LineSpacing, _appearance.LetterSpacing), _appearance.Ligatures, _appearance.Highlights, _appearance.Theme.SelectionBackground);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)

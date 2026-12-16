@@ -13,9 +13,11 @@ internal sealed class TerminalFonts
     private const string Family = "JetBrains Mono";
     private static readonly SKTypeface[] Typefaces = [Load("Regular"), Load("Bold"), Load("Italic"), Load("BoldItalic")];
 
-    private static readonly Dictionary<(double, double), TerminalFonts> Cache = [];
+    private static readonly Dictionary<(double, double, double, double), TerminalFonts> Cache = [];
 
     private readonly float _size;
+    private readonly float _lineSpacing;
+    private readonly float _letterSpacing;
     private readonly SKFont[] _styles = new SKFont[4];
     private readonly Dictionary<ulong, (SKFont Font, ushort Glyph)> _glyphs = [];
     private readonly Dictionary<string, SKFont> _fallbacks = [];
@@ -29,28 +31,40 @@ internal sealed class TerminalFonts
     public float UnderlineOffset { get; }
     public double Scale { get; }
 
-    public static TerminalFonts For(double scale, double size)
+    /// <summary>The extra pixels of height each line is given, and of width each character is given.</summary>
+    public float LineSpacing => _lineSpacing;
+    public float LetterSpacing => _letterSpacing;
+
+    /// <param name="lineSpacing">Extra pixels between two lines, on top of what the font's own metrics ask for.</param>
+    /// <param name="letterSpacing">Extra pixels after each character. Small values keep a grid of characters lined up;</param>
+    public static TerminalFonts For(double scale, double size, double lineSpacing = 0, double letterSpacing = 0)
     {
         lock (Cache)
         {
-            if (!Cache.TryGetValue((scale, size), out TerminalFonts? fonts)) Cache[(scale, size)] = fonts = new TerminalFonts(scale, (float)size);
+            var key = (scale, size, lineSpacing, letterSpacing);
+            if (!Cache.TryGetValue(key, out TerminalFonts? fonts)) Cache[key] = fonts = new TerminalFonts(scale, (float)size, (float)lineSpacing, (float)letterSpacing);
             return fonts;
         }
     }
 
-    private TerminalFonts(double scale, float size)
+    private TerminalFonts(double scale, float size, float lineSpacing, float letterSpacing)
     {
         Scale = scale;
         _size = size;
+        _lineSpacing = lineSpacing;
+        _letterSpacing = letterSpacing;
         for (int i = 0; i < _styles.Length; i++) _styles[i] = Configure(new SKFont(Typefaces[i], _size));
 
         // The grid is rounded to whole device pixels, otherwise neighbouring cells drift apart.
         SKFont regular = _styles[0];
         regular.GetFontMetrics(out SKFontMetrics metrics);
         float deviceScale = (float)scale;
-        CellWidth = MathF.Round(regular.MeasureText("M") * deviceScale) / deviceScale;
-        CellHeight = MathF.Ceiling((metrics.Descent - metrics.Ascent) * deviceScale) / deviceScale;
-        Baseline = MathF.Round(-metrics.Ascent * deviceScale) / deviceScale;
+        CellWidth = MathF.Max(1, MathF.Round((regular.MeasureText("M") + letterSpacing) * deviceScale) / deviceScale);
+        CellHeight = MathF.Max(1, MathF.Ceiling(((metrics.Descent - metrics.Ascent) + lineSpacing) * deviceScale) / deviceScale);
+
+        // Extra height is split evenly above and below the text, so a line sits in the middle of its cell
+        // rather than at the top of a taller one. Without any the baseline is where the font puts it.
+        Baseline = MathF.Round((-metrics.Ascent + (lineSpacing / 2)) * deviceScale) / deviceScale;
         UnderlineOffset = Math.Max(metrics.UnderlinePosition ?? 2, 1);
     }
 

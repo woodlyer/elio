@@ -156,6 +156,8 @@ public static class AppServices
 
     public static TerminalAppearance Appearance => new(
         Settings.FontSize,
+        Settings.TerminalLineSpacing,
+        Settings.TerminalLetterSpacing,
         Settings.Ligatures,
         TerminalTheme.Named(Settings.FollowSystemTheme && !SystemIsDark ? Settings.LightTheme : Settings.Theme),
         Settings.CopyOnSelect,
