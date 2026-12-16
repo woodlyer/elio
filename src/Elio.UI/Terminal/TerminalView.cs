@@ -1151,6 +1151,10 @@ public sealed class TerminalView : Control
     {
         base.OnLostFocus(e);
         _held.Clear();
+
+        // A composition that was going on belongs to the window that was being typed into, and is over now. Were
+        // it left behind, the keys of the next visit would be taken for the input method's own.
+        _composing = null;
         _blinkTimer.Stop();
         _cursorOn = true;
         InvalidateVisual();
