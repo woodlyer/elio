@@ -187,6 +187,13 @@ public static class AppServices
         SettingsChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Shows settings that are being changed in a dialog before they are saved, so a slider changes the terminals
+    /// behind it as it is dragged. Nothing goes to disk here: the dialog writes the file when it is saved, and
+    /// asks for this once more with the values it came with when it is not.
+    /// </summary>
+    public static void PreviewSettings() => SettingsChanged?.Invoke();
+
     private static List<(Regex Pattern, uint Color)> CompileHighlights()
     {
         var compiled = new List<(Regex Pattern, uint Color)>();

@@ -233,6 +233,45 @@ public sealed partial class DialogHost : Panel
 
     private static CheckBox Check(string text, bool value, string tag) => new() { Content = text, IsChecked = value, Foreground = ElioColors.Text, Tag = tag };
 
+    /// <summary>
+    /// A number in a range, shown as a slider with its value written beside it. Sliding applies the number as it
+    /// moves, so what it does to the text can be seen behind the dialog; the dialog writes the file when it is saved.
+    /// </summary>
+    /// <param name="slider">Made by the caller, so that the dialog can ask it for its number later on.</param>
+    private static Control Spinner(Slider slider, string label, double value, double min, double max, double step, string tag, Action<double> apply)
+    {
+        slider.Minimum = min;
+        slider.Maximum = max;
+        slider.TickFrequency = step;
+        slider.IsSnapToTickEnabled = true;
+        slider.Value = Math.Clamp(value, min, max);
+        slider.Tag = tag;
+
+        var number = new TextBlock
+        {
+            Text = slider.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture),
+            FontSize = 12,
+            Foreground = ElioColors.Text,
+            Width = 40,
+            TextAlignment = TextAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(10, 0, 0, 0),
+        };
+
+        slider.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != Avalonia.Controls.Primitives.RangeBase.ValueProperty) return;
+            number.Text = slider.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            apply(slider.Value);
+        };
+
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        row.Children.Add(slider);
+        Grid.SetColumn(number, 1);
+        row.Children.Add(number);
+        return Field(label, row);
+    }
+
     private static StackPanel Field(string label, Control input)
     {
         // A screen reader reads the box by the label written above it, which it cannot tell belongs to it.
@@ -836,7 +875,25 @@ public sealed partial class DialogHost : Panel
     });
 
     /// <summary>Lets the user change the settings in place. Returns true if they were saved.</summary>
-    public Task<bool> EditSettingsAsync(AppSettings settings) => Enqueue(false, result =>
+    public async Task<bool> EditSettingsAsync(AppSettings settings)
+    {
+        // What the sliders change shows in the terminals at once, so it can be judged by looking rather than by
+        // saving and opening the dialog again. A dialog that is not saved has to leave it as it was.
+        double sizeBefore = settings.FontSize;
+        double lineBefore = settings.TerminalLineSpacing;
+        double letterBefore = settings.TerminalLetterSpacing;
+
+        bool saved = await Enqueue(false, result => BuildSettingsDialog(settings, result));
+        if (saved) return true;
+
+        settings.FontSize = sizeBefore;
+        settings.TerminalLineSpacing = lineBefore;
+        settings.TerminalLetterSpacing = letterBefore;
+        AppServices.PreviewSettings();
+        return false;
+    }
+
+    private Control BuildSettingsDialog(AppSettings settings, TaskCompletionSource<bool> result)
     {
         var themes = TerminalTheme.All.Select(t => t.Name).ToList();
         var theme = new ComboBox { ItemsSource = themes, SelectedIndex = Math.Max(0, themes.IndexOf(settings.Theme)), HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "theme" };
@@ -846,7 +903,23 @@ public sealed partial class DialogHost : Panel
         languageNames.AddRange(L.Languages.Select(l => l.Name));
         int currentLanguage = settings.Language is null ? 0 : 1 + Math.Max(0, L.Languages.ToList().FindIndex(l => l.Code == settings.Language));
         var language = new ComboBox { ItemsSource = languageNames, SelectedIndex = currentLanguage, HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "language" };
-        TextBox size = Input(settings.FontSize.ToString(System.Globalization.CultureInfo.InvariantCulture), tag: "size");
+        // The three that decide how the terminal's text is laid out, each shown as it changes.
+        Slider sizeSlider = new();
+        Slider lineSlider = new();
+        Slider letterSlider = new();
+
+        // The numbers as the sliders are moved, before anything is written to the file.
+        void Preview()
+        {
+            settings.FontSize = Math.Clamp(Math.Round(sizeSlider.Value, 1), 8, 32);
+            settings.TerminalLineSpacing = Math.Round(lineSlider.Value, 1);
+            settings.TerminalLetterSpacing = Math.Round(letterSlider.Value, 1);
+            AppServices.PreviewSettings();
+        }
+
+        Control sizeRow = Spinner(sizeSlider, L.T("Font size"), settings.FontSize, 8, 32, 1, "size", _ => Preview());
+        Control lineRow = Spinner(lineSlider, L.T("Line spacing"), settings.TerminalLineSpacing, 0, 12, 0.5, "line-spacing", _ => Preview());
+        Control letterRow = Spinner(letterSlider, L.T("Letter spacing"), settings.TerminalLetterSpacing, 0, 4, 0.5, "letter-spacing", _ => Preview());
         CheckBox ligatures = Check(L.T("Use font ligatures"), settings.Ligatures, "ligatures");
         CheckBox restore = Check(L.T("Restore tabs at startup"), settings.RestoreSessions, "restore");
         CheckBox copy = Check(L.T("Copy on select"), settings.CopyOnSelect, "copy");
@@ -896,8 +969,9 @@ public sealed partial class DialogHost : Panel
         {
             settings.Theme = themes[Math.Max(0, theme.SelectedIndex)];
             settings.Language = language.SelectedIndex <= 0 ? null : L.Languages[language.SelectedIndex - 1].Code;
-            // A comma is how many languages write 14.5, and read as it stands it would make that 145.
-            if (double.TryParse(size.Text?.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double parsed)) settings.FontSize = Math.Clamp(parsed, 8, 32);
+            settings.FontSize = Math.Clamp(Math.Round(sizeSlider.Value, 1), 8, 32);
+            settings.TerminalLineSpacing = Math.Round(lineSlider.Value, 1);
+            settings.TerminalLetterSpacing = Math.Round(letterSlider.Value, 1);
             settings.Ligatures = ligatures.IsChecked == true;
             settings.RestoreSessions = restore.IsChecked == true;
             settings.CopyOnSelect = copy.IsChecked == true;
@@ -927,8 +1001,8 @@ public sealed partial class DialogHost : Panel
         };
         cancel.Click += (_, _) => result.TrySetResult(false);
 
-        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), Field(L.T("Font size"), size), light, ligatures, restore, updates, copy, paste, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, Field(L.T("Text to highlight (one per line: #ff5555 error)"), highlights), Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
-    });
+        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), sizeRow, lineRow, letterRow, light, ligatures, restore, updates, copy, paste, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, Field(L.T("Text to highlight (one per line: #ff5555 error)"), highlights), Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
+    }
 
     // Windows shows its own prompt, and waits for it, so this stays off the thread the window lives on.
     private async Task ChangeHelloAsync(Vault vault, bool enable)
