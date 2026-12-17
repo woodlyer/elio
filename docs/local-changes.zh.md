@@ -36,6 +36,7 @@
 | `582483a` Merge upstream/main into the local branch | 合并上游（AI over HTTP 等），解决设置面板行列表冲突 | `Dialogs.cs` |
 | `7a2f0a5` Let a window do without the server list and the server's files | 服务器列表、文件面板都可以显示/隐藏（快捷键 + 右键菜单 + 命令面板），列表状态记忆 | `Models.cs`、`MainView.axaml.cs`、`WorkspaceView.cs`、`ShortcutMap.cs`、`zh-Hans.json` |
 | `Mouse chrome` Let the mouse put the sides away, and let the bar maximize | 标题栏加两个按钮（列表 / 文件面板）；双击标题栏最大化/还原 | `WorkspaceView.cs` |
+| `fa22935` Color output by the syntax definitions MobaXterm ships | 抄 MobaXterm 的语法着色：定义=有序正则+终端属性，只给第 1 组上色；内置 标准关键字/shell/Cisco/Perl/SQL | `HighlightSyntax.cs`、`HighlightRules.cs`、`TerminalRenderer.cs`、`Models.cs`、`Dialogs.cs`、`zh-Hans.json`、`tests` |
 
 ### 提交 1：中文输入的根因
 
@@ -146,6 +147,48 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 - 两个按钮在标签栏里，**列表收起后也在**，所以永远找得到回来的路；键盘那两套快捷键、右键菜单、命令面板都还在。
 - **双击标题栏空白处**现在会最大化 / 还原窗口。原因是上游的标题栏把第一次按下的点击直接交给了 `BeginMoveDrag`，拖动循环把第二下吞掉了，`DoubleTapped` 永远等不到。现在改成在同一次 `PointerPressed` 里按 `e.ClickCount` 分支：1 = 拖动窗口，2 = 最大化/还原。
 
+### 提交 10：抄 MobaXterm 的语法着色（逆向取证）
+
+目标文件：`D:\MobaXterm_Portable_v26.4\MobaXterm_Personal_26.4.exe`
+（SHA-256 `c581f9313c56c4b848d652420a04e3fb45cebbe3111ce02bb8a92343f01d87e4`，PE x86，Delphi）。
+工具：REA + Ghidra 12.1.4（`open_binary` / `search_strings` / `xrefs` / `resolve_containing_procedure` / `procedure_pseudo_code`），
+外加直接读二进制字符串（Delphi 的窗体与数据块是 cp1252 编码，`strings` 能整段取出）。
+
+**它到底是怎么实现的（有地址为证）**
+
+| 发现 | 证据 |
+|---|---|
+| 设置项叫 `SyntaxType`（在 `[Colors]` 里，你的 ini 是 `SyntaxType=1`） | ini `MobaXterm.ini:261`；exe 字符串 `SyntaxType` @ file `0x4b3a38`、`0x8b4638` |
+| 一个「语法定义」= 有序的一串正则，每条绑定一个终端属性 | 定义数据块：名称 `Custom: Unix shell` @ `0x49e1ac`，后跟两条 URL/注释/变量等正则 |
+| 属性只有 8 种：`Underline` `Red` `Green` `Yellow` `Blue` `Magenta` `Cyan` `Blinking` | TFormSyntax 字段名 @ `0x49f284..0x49f2f4` |
+| 关键字定义不用写正则：每种颜色一个逗号列表，工具自己拼边界 | 模板 `[^A-Za-z_&-](RedKeyword1|RedKeyword2)[^A-Za-z_-]` @ `0x49d110`；列表 `RedKeyword1,RedKeyword2` @ `0x49d2fc`；拼接前缀 `[^A-Za-z_-](` @ `0x4b3fd8`、后缀 `)[^A-Za-z_-]` @ `0x4b400c` |
+| 还有 `UseRegex` 与 `CaseSensitive` 两个开关 | 字段名 @ `0x49f270`、`0x49f308`/`0x4b3fa0` |
+| 自定义定义存成 `syntax\*.syn` 文件，可导入/导出（导出文件头注释 `# terminal syntax highlighting`） | `.syntax\` @ `0x4b403c`、`.syn` @ `0x4b4050`、`.msyn` @ `0x49f6cc`、头注释 @ `0x6628d4` |
+| 内置定义 5 套：`(Standard keywords (OK/warning/error/...)`、`Unix shell script`、`Cisco (network configuration)`、`Perl syntax`、`SQL syntax` | 下拉框 Items @ `0xf540cb`、`0xf5410f/0xf54135/0xf54148/0xf54167/0xf54174` |
+| 正则里 `¨` 是「行边界」哨兵（不是内容），`[^¨]` 等于「任意字符」 | 例：注释 `(¨( *)?#[^¨]+)+` @ `0x49e264`、控制字 `[ ;¨\(](for(each)?|...)[ ;¨\)]` @ `0x49e344` |
+| 只有匹配的**第一个捕获组**被上色（边界字符不进颜色） | 全部内置模式都是「边界在组外、词在组内」的形状，例如 `[^A-Za-z_&-](accepted|...)[^A-Za-z_-]` @ `0x49da3c`；推断项，见下方说明 |
+
+**内置「标准关键字」的词表（原文照抄，十二种语言的同义词）**
+
+- OK/成功（绿）：`accepted allowed enabled connected erfolgreich exitoso successo sucedido framgångsrik successfully successful succeeded success` + `true yes ok`
+- 警告（黄）：`[-w...] caught signal N cannot ...(connection to X) closed/terminated/stopped/not responding, exited, not found, out of space, low memory, unknown, disabled, disconnected, deprecated, refused, advertencia, avvertimento, attention, warnings, achtung, aviso, varoitus, upozorenje, peringatan, uyari, varning, avertissement, (WW), could not, unable to` 等
+- 错误（红）：`rejected, session closed, does not match/exist, bad/wrong/incorrect/improper/invalid/unsupported descriptor|alloc|address|argument|parameter|setting|length|filename, not properly, denied/disallowed/refused/failed/failure, no ... found, segfault, corruption, overflow, underrun, not ok, unimplemented, fehlers, errore, errors, erreurs, fejl, virhe, greška, erro, crash, core dump, (EE), (NI)` + `false no ko down inactive` + `administratively down`
+- 提示（青）：`last login:, launching, checking, loading, creating, building, important, booting, starting, notice, informational, informations, info, note, (II), (!!)`
+- 地址（品红）：`localhost` / IPv4 / `null` / `none`
+- 链接（蓝 + 下划线）：`http(s)://...`
+
+完整 941 字符的错误正则和其他四套定义（shell/Cisco/Perl/SQL）已按原词表搬进 `src/Elio.Core/HighlightSyntax.cs`。
+
+**我们照搬的与做出取舍的**
+
+- 照搬：定义 = 有序规则；8 种属性（`Blinking` 未实现，改为忽略，因为 Elio 的单元格没有闪烁属性 → 只做了颜色 + 下划线 + 底色）；`[^A-Za-z_&-](...)[^A-Za-z_-]` 的边界语义；大小写开关；正则里**只给第 1 组上色**；五套词表。
+- 取舍 1：`¨` 哨兵改写成 `(?:^|...)` / `(?:...|$)` 的边界，Elio 是逐行匹配，行边界天然就有。
+- 取舍 2：MobaXterm 只上色「新输出」，我们按行重绘，历史回滚里也是带色（更接近 Windows Terminal 的观感）。
+- 取舍 3：颜色取它默认配色里的亮色变体（`#FF6060` 红、`#18ED93` 绿、`#DEDC12` 黄、`#1BBAE9` 蓝、`#FF7DFF` 品红、`#8EDDF4` 青），因为 Elio 默认深色背景。
+- 未照搬：`Blinking`；`.syn` 文件的导入导出（我们的定义在 `settings.json` 里，可加，但没做）。
+
+**「只给第 1 组上色」的置信度**：这是从全部内置模式的结构推断（边界字符一律在组外，且它不做底色，所以视觉上边界字符若被上色只会在标点上留下颜色）。我们按第 1 组实现：既符合它的写法，也避免我们支持的底色溢到空格/标点上。
+
 ## 四、手工验收清单
 
 1. **中文输入**：打开本地 shell（`Ctrl+Shift+L`），输入法打中文 → 候选框出现在光标处而不是窗口左下角；
@@ -156,6 +199,7 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 4. **字距**：字距拖到 1 时字符之间出现空隙；`vim` 里的表格线仍对齐（不超过 1 建议不动）。
 5. **取消不落盘**：改三个滑杆后按取消 → 终端立刻回到原字号/行距；再进设置确认滑杆还是原值。
 6. **简洁窗口**：默认看不到 Localtonet 面板和 Sync/工作区按钮；设置里关掉"简洁窗口"后重启 → 全部回来。
+7. **语法着色**：设置 → 语法高亮 选「标准关键字」→ 终端里 `echo ERROR ok WARN 10.0.0.1 INFO done` 一行里错误红、`ok/done` 绿、WARN 黄、IP 品红、INFO 青、URL 带下划线；换成 `Unix shell script` 后 `# 注释` 变灰、`$HOME`/`${X}` 变黄、`if/then/fi` 变绿；Local shell 与 SSH 都应生效。把语法高亮改成「无」应当只剩程序自己的颜色。
 7. **鼠标收放**：标题栏左边的 ☰ 点一下列表收起、再点展开；连一台 SSH 服务器，标题栏右边出现文件夹按钮，点一下文件面板收起/展开；本地终端看不到那个按钮。双击标题栏空白处 → 最大化，再双击 → 还原（拖动标题栏仍能移动窗口）。
 7. **两侧收放**：`Ctrl+Shift+A` 收起左侧列表（终端铺满），再按回来；`Ctrl+Shift+G` 收起右侧文件面板，再按回来；重启后列表的显隐状态保持。
 7. **中文退格**：输入法里打 `nihao`，按 Backspace 只删拼音字母，终端里已有的字不动，**屏幕上不出现旧字闪回**；再按 Enter 上屏，只上屏一次。删已上屏的中文（终端里的字）时应当只有一次干净的重绘。
@@ -174,6 +218,7 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 - **文件面板两种形态**：默认只显示远端（`FilesRemoteOnly=true`），本机一侧仍在后台列目录，用作下载落点；需要在本机与服务器之间拖拽互拷时，把设置里的开关关掉，恢复左右两栏（或两台服务器之间的复制模式不受影响）。
 - **组字期间终端不重绘**：拼音只由输入法自己的小窗显示，终端画面等上屏后才变；这样也避免了“删除时旧字闪回”。
 - **远端跟随要先装 shell 集成**：远端 shell 不会自发 OSC 7；不执行「Mark commands in this shell」时文件面板只跟随你手动点开的目录。
+- **语法着色按行匹配**：跨行断开的词不算；规则多、行很长时每行会多一次字符串分配（Ghidra 那边同款行为，我们没做增量优化）。
 - **高亮是按行匹配**：一个词跨行断开就不算一次匹配；规则过多、行很长时会有额外开销（用的是 NonBacktracking 正则，不会回溯卡死）。
 - **组字串不内联**（仍未做）：拼音由系统输入法的小窗显示，终端内部不画；要做到 VS Code 那样需在 `TerminalRenderer` 里把 preedit 画在光标右侧。
 - **简洁窗口是启动时读取**：和 `LightInterface` 一样，改完要重启；想在运行中切换就得重建侧栏。
