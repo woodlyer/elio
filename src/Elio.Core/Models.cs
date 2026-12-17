@@ -451,10 +451,11 @@ public sealed class AppSettings : IVersionedFile
 
     /// <summary>
     /// The terminal's font, by family name. Empty is the one the app brings first; a family the computer does not
-    /// have falls back to it too. The two that come with the app are <c>JetBrains Mono</c>, which is wide and sturdy,
-    /// and <c>DejaVu Sans Mono</c>, which is thin and narrow.
+    /// have falls back to it too. The ones that come with the app are <c>JetBrains Mono</c> in three weights, the
+    /// thinnest of which it starts with, and <c>DejaVu Sans Mono</c>, which is drawn from the same design as the
+    /// font the client this one follows uses.
     /// </summary>
-    public string TerminalFont { get; set; } = "DejaVu Sans Mono";
+    public string TerminalFont { get; set; } = "JetBrains Mono Light";
 
     /// <summary>
     /// Extra pixels of height each line in the terminal is given, on top of what the font itself asks for. A few

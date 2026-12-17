@@ -12,10 +12,22 @@ internal sealed class TerminalFonts
     // sturdy, and DejaVu Sans Mono, which is thin and narrow, as the font of the client this one follows is. Any
     // font installed on the computer can be used as well; a family that cannot be found falls back to the first.
     private const string JetBrains = "JetBrains Mono";
+    private const string JetBrainsLight = "JetBrains Mono Light";
+    private const string JetBrainsExtraLight = "JetBrains Mono ExtraLight";
     private const string DejaVu = "DejaVu Sans Mono";
 
-    /// <summary>The fonts that come with the app, by the name settings use for them.</summary>
-    public static IReadOnlyList<string> Bundled { get; } = [JetBrains, DejaVu];
+    /// <summary>The fonts that come with the app, by the name settings use for them, thinnest first.</summary>
+    public static IReadOnlyList<string> Bundled { get; } = [JetBrainsExtraLight, JetBrainsLight, JetBrains, DejaVu];
+
+    // The files of each, in the order a font is asked for: regular, bold, italic, bold and italic. A light family has
+    // no bold of its own, so bold is its next weight up, which is still lighter than the family below it.
+    private static readonly Dictionary<string, string[]> Files = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [JetBrains] = ["JetBrainsMono-Regular", "JetBrainsMono-Bold", "JetBrainsMono-Italic", "JetBrainsMono-BoldItalic"],
+        [JetBrainsLight] = ["JetBrainsMono-Light", "JetBrainsMono-Regular", "JetBrainsMono-LightItalic", "JetBrainsMono-Italic"],
+        [JetBrainsExtraLight] = ["JetBrainsMono-ExtraLight", "JetBrainsMono-Light", "JetBrainsMono-ExtraLightItalic", "JetBrainsMono-LightItalic"],
+        [DejaVu] = ["DejaVuSansMono-Regular", "DejaVuSansMono-Bold", "DejaVuSansMono-Italic", "DejaVuSansMono-BoldItalic"],
+    };
 
     private static readonly Dictionary<string, SKTypeface[]> Loaded = [];
     private static readonly Dictionary<(string, double, double, double, double), TerminalFonts> Cache = [];
@@ -94,14 +106,7 @@ internal sealed class TerminalFonts
 
     private static SKTypeface[] Load(string family)
     {
-        string? resource = family switch
-        {
-            JetBrains => "JetBrainsMono",
-            DejaVu => "DejaVuSansMono",
-            _ => null,
-        };
-
-        if (resource is not null) return [FromFile(resource, "Regular"), FromFile(resource, "Bold"), FromFile(resource, "Italic"), FromFile(resource, "BoldItalic")];
+        if (Files.TryGetValue(family, out string[]? files)) return [.. files.Select(name => FromFile(name))];
 
         SKTypeface[] installed =
         [
@@ -118,9 +123,9 @@ internal sealed class TerminalFonts
         return Load(JetBrains);
     }
 
-    private static SKTypeface FromFile(string resource, string style)
+    private static SKTypeface FromFile(string name)
     {
-        using Stream stream = typeof(TerminalFonts).Assembly.GetManifestResourceStream($"Elio.UI.Fonts.{resource}-{style}.ttf")!;
+        using Stream stream = typeof(TerminalFonts).Assembly.GetManifestResourceStream($"Elio.UI.Fonts.{name}.ttf")!;
         return SKTypeface.FromStream(stream);
     }
 

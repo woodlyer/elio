@@ -39,6 +39,7 @@
 | `fa22935` Color output by the syntax definitions MobaXterm ships | 抄 MobaXterm 的语法着色：定义=有序正则+终端属性，只给第 1 组上色；内置 标准关键字/shell/Cisco/Perl/SQL | `HighlightSyntax.cs`、`HighlightRules.cs`、`TerminalRenderer.cs`、`Models.cs`、`Dialogs.cs`、`zh-Hans.json`、`tests` |
 | `b7f3a1c` Draw the text in a thinner font, and let any font be chosen | 默认改用 DejaVu Sans Mono（Vera 系，笔画更细）+ 字号 13；设置里可选任意等宽字体；标准语法定义加上 shell 词，`for/if/fi` 也着色 | `TerminalFonts.cs`、`Models.cs`、`Dialogs.cs`、`HighlightSyntax.cs`、`Fonts/*`、`NOTICE`、`tests` |
 | `c4d8e02` Leave a server's files closed until they are asked for | SFTP 面板不再自动弹出（设置版本 1→2 迁移掉旧默认值）；用标题栏的文件夹按钮/右键菜单/快捷键打开 | `Models.cs`、`AppServices.cs`、`Dialogs.cs`、`zh-Hans.json` |
+| `9f1c7ab` Ship the thin weights, and start in one | 打包 JetBrains Mono ExtraLight/Light，默认 **JetBrains Mono Light 13px**；字体列表按“由细到粗”排 | `TerminalFonts.cs`、`Models.cs`、`TerminalView.cs`、`Fonts/JetBrainsMono-*.ttf`、`NOTICE`、`tests` |
 
 ### 提交 1：中文输入的根因
 
@@ -215,6 +216,30 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 - 老配置文件里这条是 `true`（那是我们上一版的默认值写进去的），所以给 `AppSettings` 做了版本迁移：`CurrentVersion 1 → 2`，读到版本 1 的文件时只把这一项改回 `false`，其余设置原样保留（`AppServices.BroughtUpToDate`）。用户自己勾上的会被下一次保存写回 `true`。
 - 设置里的开关仍然保留，文案改成「连上服务器就自动在旁边打开文件面板（不勾选则按需打开）」。
 
+### 提交 13：更细的笔画（实测过的）
+
+上一版换成 DejaVu Sans Mono 后你仍然觉得不够细，这次直接量了。
+
+**实测方法**：用 SkiaSharp 以 13px、`Antialias + Slight hinting + Subpixel`（和终端渲染完全一样的参数）把字母 `l` 画到 alpha 位图上，
+统计墨迹像素数与竖笔最宽处：
+
+| 字体 | `l` 墨迹像素 | 说明 |
+|---|---|---|
+| Bitstream Vera Sans Mono | 35 | MobaFont 就是它的衍生（exe 资源 `MOBAFONT` 的版权串自证） |
+| DejaVu Sans Mono | 35 | 上一版的默认，和 Vera 同源 |
+| JetBrains Mono（Regular 400） | 31 | |
+| **JetBrains Mono Light（300）** | **17** | 差不多细一半 |
+| JetBrains Mono ExtraLight（200） | 16 | 和 Thin 几乎一样 |
+
+**结论**：想细，关键是**字重**，不是字体宽度（三者 advance 都是 0.60 em）。MobaXterm 亲自用的是 Mobatek 从 Vera 裁出来的 MobaFont（版权归 Mobatek，不打包），
+所以我们的做法是把 JetBrains Mono 的 Light / ExtraLight 两个字重打包进来（OFL，同名同许可），**默认 JetBrains Mono Light @13px**。
+
+- 字体下拉的顺序改为「由细到粗」：`JetBrains Mono ExtraLight → Light → JetBrains Mono → DejaVu Sans Mono → 本机等宽字体`；
+- 细字重的「粗体」映射到上一档（Light 的 bold = Regular，ExtraLight 的 bold = Light），所以终端里加粗仍然看得出来；
+- 单测覆盖：四个自带字体都能加载、默认值必须是一个自带的字体名。
+
+想更细就选 ExtraLight，想更结实就选 JetBrains Mono / DejaVu。
+
 ## 四、手工验收清单
 
 1. **中文输入**：打开本地 shell（`Ctrl+Shift+L`），输入法打中文 → 候选框出现在光标处而不是窗口左下角；
@@ -225,7 +250,7 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 4. **字距**：字距拖到 1 时字符之间出现空隙；`vim` 里的表格线仍对齐（不超过 1 建议不动）。
 5. **取消不落盘**：改三个滑杆后按取消 → 终端立刻回到原字号/行距；再进设置确认滑杆还是原值。
 6. **简洁窗口**：默认看不到 Localtonet 面板和 Sync/工作区按钮；设置里关掉"简洁窗口"后重启 → 全部回来。
-7. **字体**：设置 → 终端字体，默认应是「DejaVu Sans Mono」、字号 13 —— 和 MobaXterm 截图比，笔画更细、字更小一号；把字体换成 JetBrains Mono 能明显看出更粗更方。
+7. **字体**：设置 → 终端字体，默认应是「JetBrains Mono Light」、字号 13 —— 笔画明显比 DejaVu/Regular 细；切到「JetBrains Mono ExtraLight」更细，切到「DejaVu Sans Mono」回到上一版观感 —— 和 MobaXterm 截图比，笔画更细、字更小一号；把字体换成 JetBrains Mono 能明显看出更粗更方。
 8. **语法着色**：设置 → 语法高亮 选「标准关键字」→ 终端里 `echo ERROR ok WARN 10.0.0.1 INFO done` 一行里错误红、`ok/done` 绿、WARN 黄、IP 品红、INFO 青、URL 带下划线；换成 `Unix shell script` 后 `# 注释` 变灰、`$HOME`/`${X}` 变黄、`if/then/fi` 变绿；Local shell 与 SSH 都应生效。把语法高亮改成「无」应当只剩程序自己的颜色。
 7. **鼠标收放**：标题栏左边的 ☰ 点一下列表收起、再点展开；连一台 SSH 服务器，标题栏右边出现文件夹按钮，点一下文件面板收起/展开；本地终端看不到那个按钮。双击标题栏空白处 → 最大化，再双击 → 还原（拖动标题栏仍能移动窗口）。
 7. **两侧收放**：`Ctrl+Shift+A` 收起左侧列表（终端铺满），再按回来；`Ctrl+Shift+G` 收起右侧文件面板，再按回来；重启后列表的显隐状态保持。

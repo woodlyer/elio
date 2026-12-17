@@ -189,6 +189,26 @@ public class TerminalFontTests
         Assert.Equal(jetBrains.CellHeight, missing.CellHeight);
     }
 
+    [Theory]
+    [InlineData("JetBrains Mono ExtraLight")]
+    [InlineData("JetBrains Mono Light")]
+    [InlineData("JetBrains Mono")]
+    [InlineData("DejaVu Sans Mono")]
+    public void EveryFontTheAppBringsCanBeLoaded(string family)
+    {
+        Elio.UI.Terminal.TerminalFonts fonts = Elio.UI.Terminal.TerminalFonts.For(1, 13, 0, 0, family);
+
+        Assert.True(fonts.CellWidth > 0);
+        Assert.True(fonts.CellHeight > 0);
+    }
+
+    [Fact]
+    public void TheTerminalStartsInTheThinnestFont()
+    {
+        Assert.Equal("JetBrains Mono Light", new AppSettings().TerminalFont);
+        Assert.Contains(new AppSettings().TerminalFont, Elio.UI.Terminal.TerminalFonts.Bundled);
+    }
+
     [Fact]
     public void TheThinFontIsInTheListSettingsOffers()
     {

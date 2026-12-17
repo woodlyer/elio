@@ -22,3 +22,8 @@ a font under the Bitstream Vera license: Copyright (c) 2003 by Bitstream, Inc., 
 DejaVu's changes in the public domain. The full terms are in
 src/Elio.UI/Fonts/LICENSE-DejaVu.txt. It is the font the terminal is set to at first,
 since it is drawn thinner than JetBrains Mono, which is bundled beside it.
+
+The terminal starts in JetBrains Mono Light, one of the weights of JetBrains Mono
+(src/Elio.UI/Fonts/JetBrainsMono-*.ttf), which is under the SIL Open Font License 1.1:
+see src/Elio.UI/Fonts/OFL.txt. The regular weight is kept beside it, and so is DejaVu
+Sans Mono, whose terms are in src/Elio.UI/Fonts/LICENSE-DejaVu.txt.

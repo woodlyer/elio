@@ -31,7 +31,7 @@ public readonly record struct HighlightStyle(Regex Pattern, uint Foreground, uin
 /// <summary>How a terminal looks and reacts.</summary>
 public sealed record TerminalAppearance(double FontSize, double LineSpacing, double LetterSpacing, string Font, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<HighlightStyle> Highlights)
 {
-    public static TerminalAppearance Default { get; } = new(13, 0, 0, TerminalFonts.Bundled[1], true, TerminalTheme.Default, false, false, []);
+    public static TerminalAppearance Default { get; } = new(13, 0, 0, "JetBrains Mono Light", true, TerminalTheme.Default, false, false, []);
 }
 
 /// <summary>Opens a connection for a terminal of the given size.</summary>
