@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Kubernetes pods** in the palette opens a shell in a running pod through kubectl.
 - `read_file` and `list_directory` for AI tools connected with `elio --mcp`, read-only and under the same permissions as `run_command`.
 - `upload_file` and `download_file` for AI tools connected with `elio --mcp`: send one file to a server and save one from it, over SFTP. They are allowed apart from commands, by a switch in Settings and a box on each server (**AI tools may send and receive files on this server**). They take only complete paths, never replace a file unless asked to, and are logged and shown like commands.
+- AI tools that run elsewhere, such as Claude on the web, can reach Elio over HTTP while the app is open, on a phone as well as on a computer. Off unless turned on in Settings; every request needs a secret made on the device and kept in its vault, and what a tool may do is still decided by the same switches and boxes as for `elio --mcp`. Publish the port with a tunnel such as Localtonet to reach it from outside.
 - Screen readers get a name for every icon button and form field.
 - When Elio fails, a report is written to its logs folder and mentioned at the next start. Nothing is sent.
 - One SSH connection can be shared by every terminal to a server (like ControlMaster), per server.
@@ -47,6 +48,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- On a phone, the menu that opens when a server or a tab is held down went away again as soon as the finger moved a little or was lifted. It now stays open until something in it is tapped or the screen is tapped elsewhere.
+- On a phone, the button that closes a tab was too small to hit with a finger. It is now as tall as the tab, which is taller too, and only the tab in front has one, so a tab behind cannot be closed by a tap meant to choose it.
 - One message whose tool name was not text could end `elio --mcp`.
 - One unreadable `plugin.json` (a NUL in its command, or text that is not UTF-8) kept every plugin from loading. It is now listed as broken on its own.
 - A vault key file behind Windows Hello written by a newer Elio, or damaged, kept the app from starting. The vault now starts locked and says why.
