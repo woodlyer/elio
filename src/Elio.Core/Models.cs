@@ -507,6 +507,12 @@ public sealed class AppSettings : IVersionedFile
     /// </summary>
     public bool OpenFilesWithSsh { get; set; } = true;
 
+    /// <summary>
+    /// Whether the files of a server are shown on their own, as a browser of the server, or beside this computer's
+    /// folders as two lists to copy between. Downloads go to the downloads folder either way.
+    /// </summary>
+    public bool FilesRemoteOnly { get; set; } = true;
+
     /// <summary>Whether the interface around the terminal is light. The terminal's own colors are its theme.</summary>
     public bool LightInterface { get; set; }
 

@@ -925,6 +925,7 @@ public sealed partial class DialogHost : Panel
         CheckBox restore = Check(L.T("Restore tabs at startup"), settings.RestoreSessions, "restore");
         CheckBox copy = Check(L.T("Copy on select"), settings.CopyOnSelect, "copy");
         CheckBox filesBeside = Check(L.T("Open a server's files beside its terminal"), settings.OpenFilesWithSsh, "files-beside");
+        CheckBox remoteOnly = Check(L.T("Show a server's files on their own, without this computer's"), settings.FilesRemoteOnly, "files-remote-only");
         CheckBox paste = Check(L.T("Paste with right click"), settings.RightClickPaste, "paste");
         CheckBox light = Check(L.T("Light interface (applies after a restart)"), settings.LightInterface, "light");
         CheckBox simple = Check(L.T("Simple window: servers and terminals only (applies after a restart)"), settings.SimpleInterface, "simple");
@@ -993,6 +994,7 @@ public sealed partial class DialogHost : Panel
             settings.RestoreSessions = restore.IsChecked == true;
             settings.CopyOnSelect = copy.IsChecked == true;
             settings.OpenFilesWithSsh = filesBeside.IsChecked == true;
+            settings.FilesRemoteOnly = remoteOnly.IsChecked == true;
             settings.RightClickPaste = paste.IsChecked == true;
             settings.LightInterface = light.IsChecked == true;
             settings.SimpleInterface = simple.IsChecked == true;
@@ -1023,7 +1025,7 @@ public sealed partial class DialogHost : Panel
         };
         cancel.Click += (_, _) => result.TrySetResult(false);
 
-        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), sizeRow, lineRow, letterRow, light, simple, ligatures, restore, updates, copy, paste, filesBeside, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Text to highlight (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
+        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), sizeRow, lineRow, letterRow, light, simple, ligatures, restore, updates, copy, paste, filesBeside, remoteOnly, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Text to highlight (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
     }
 
     /// <summary>

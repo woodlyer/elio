@@ -706,7 +706,10 @@ public sealed class TerminalView : Control
     }
 
     public override void Render(DrawingContext context) =>
-        context.Custom(new DrawOperation(this, new Rect(Bounds.Size), IsFocused, _cursorOn, IsFocused ? SuggestedRest() : NoSuggestion(), CurrentInput(), _session?.TypingAtPrompt == true));
+        context.Custom(new DrawOperation(this, new Rect(Bounds.Size), IsFocused, _cursorOn,
+            // The dimmed suggestion is nothing anyone asked for while a syllable is still being put together.
+            IsFocused && _composing is null ? SuggestedRest() : NoSuggestion(),
+            CurrentInput(), _session?.TypingAtPrompt == true));
 
     /// <summary>
     /// Tells the on-screen keyboard that this is somewhere to type. A terminal has no text of its own to
@@ -731,7 +734,11 @@ public sealed class TerminalView : Control
             string? composing = string.IsNullOrEmpty(preeditText) ? null : preeditText;
             if (owner._composing == composing) return;
             owner._composing = composing;
-            owner.InvalidateVisual();
+
+            // Nothing on the terminal's own screen changes while a syllable is being composed: the input method
+            // shows the letters in its own window, and the shell has not been told about them. Asking for a redraw
+            // here drew the screen again for every letter and every Backspace, and the repaint of a row that was
+            // being colored showed the text as it had been a moment earlier: a flash of the letter just removed.
         }
 
         public override bool SupportsSurroundingText => false;

@@ -32,6 +32,8 @@
 | `75348e2` Let the input method keep the keys while it is composing | 组字期间按键不再转发给 shell（Backspace 只删拼音） | `TerminalView.cs` |
 | `13d5f8d` Color the words that matter in the output, as a terminal client does | 高亮规则：前景色 + 可选底色、整词匹配、中文按字面匹配、预设规则 | `Models.cs`、`HighlightPresets.cs`、`HighlightRules.cs`、`TerminalRenderer.cs`、`TerminalView.cs`、`AppServices.cs`、`Dialogs.cs`、`tests/HighlightRulesTests.cs` |
 | `2dd458e` Put a server's files beside its terminal, and let them follow the shell | SSH 会话自动在旁边打开文件面板；远端 cwd 跟随（OSC 7） | `Models.cs`、`WorkspaceView.cs`、`TerminalText.cs`、`Dialogs.cs` |
+| `502a162` Show only the server's files, and stop redrawing while a syllable is composed | 文件面板默认只显示远端目录；组字期间不再触发重绘（修掉删除时闪回旧字） | `FilesView.cs`、`WorkspaceView.cs`、`Models.cs`、`Dialogs.cs`、`TerminalView.cs` |
+| `582483a` Merge upstream/main into the local branch | 合并上游（AI over HTTP 等），解决设置面板行列表冲突 | `Dialogs.cs` |
 
 ### 提交 1：中文输入的根因
 
@@ -139,9 +141,9 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 4. **字距**：字距拖到 1 时字符之间出现空隙；`vim` 里的表格线仍对齐（不超过 1 建议不动）。
 5. **取消不落盘**：改三个滑杆后按取消 → 终端立刻回到原字号/行距；再进设置确认滑杆还是原值。
 6. **简洁窗口**：默认看不到 Localtonet 面板和 Sync/工作区按钮；设置里关掉"简洁窗口"后重启 → 全部回来。
-7. **中文退格**：输入法里打 `nihao`，按 Backspace 只删拼音字母，终端里已有的字不动；再按 Enter 上屏，只上屏一次。
+7. **中文退格**：输入法里打 `nihao`，按 Backspace 只删拼音字母，终端里已有的字不动，**屏幕上不出现旧字闪回**；再按 Enter 上屏，只上屏一次。删已上屏的中文（终端里的字）时应当只有一次干净的重绘。
 8. **高亮**：`echo ERROR failure at 10.0.0.1 WARN deprecated INFO https://example.com done 12ms` 一行里，错误红/暗红底、WARN 琥珀、IP 紫、URL 蓝、`12ms` 灰；设置里点「添加常用规则」可给老配置补上。
-9. **SFTP**：双击一台 SSH 服务器 → 连上后右侧自动出现文件面板；在终端里 `cd /var/log` 并按回车（先执行过一次「Mark commands in this shell」）→ 文件面板跟到 `/var/log`。
+9. **SFTP**：双击一台 SSH 服务器 → 连上后右侧自动出现文件面板，**只有服务器目录**（没有本机那一栏）；上传/下载都还在，下载落到「下载」文件夹；在终端里 `cd /var/log` 回车（先执行过一次「Mark commands in this shell」）→ 面板跟到 `/var/log`。设置里关掉「只显示服务器的目录」可切回左右两栏复制模式。
 10. **老行为**：滚动历史、选区复制、`vim`、`btop`、中文粘贴、SSH 密码自动填充都没变。
 
 ## 五、已知限制 / 坑
@@ -152,6 +154,8 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 - **行距会切块字符**：`▀▄█` 这类块元素按 `CellHeight` 画，加了行距后行与行之间会出现 1–3px 缝隙，
   `btop`/`htop` 的边框能看出来。要彻底解决得按 ghostty 的做法把块字符自己扩高。
 - **字距不要贪大**：等宽格子里额外加宽会让 `vim` 的表格、box-drawing 线错位，建议 ≤ 1px。
+- **文件面板两种形态**：默认只显示远端（`FilesRemoteOnly=true`），本机一侧仍在后台列目录，用作下载落点；需要在本机与服务器之间拖拽互拷时，把设置里的开关关掉，恢复左右两栏（或两台服务器之间的复制模式不受影响）。
+- **组字期间终端不重绘**：拼音只由输入法自己的小窗显示，终端画面等上屏后才变；这样也避免了“删除时旧字闪回”。
 - **远端跟随要先装 shell 集成**：远端 shell 不会自发 OSC 7；不执行「Mark commands in this shell」时文件面板只跟随你手动点开的目录。
 - **高亮是按行匹配**：一个词跨行断开就不算一次匹配；规则过多、行很长时会有额外开销（用的是 NonBacktracking 正则，不会回溯卡死）。
 - **组字串不内联**（仍未做）：拼音由系统输入法的小窗显示，终端内部不画；要做到 VS Code 那样需在 `TerminalRenderer` 里把 preedit 画在光标右侧。

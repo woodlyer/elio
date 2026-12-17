@@ -70,6 +70,9 @@ public sealed class FilesView : UserControl
     private FilePanel? _previewPanel;
     private FileEditorView? _editor;
 
+    // Whether this computer's folders are shown beside the server's, or only kept for where downloaded files go.
+    private readonly bool _remoteOnly;
+
     // The last comparison of the two sides and the folders it was of, until either side is listed again.
     private FolderComparison? _comparison;
     private (string Left, string Right) _compared;
@@ -82,9 +85,11 @@ public sealed class FilesView : UserControl
     /// <param name="server">The server on the right.</param>
     /// <param name="other">The server on the left, or null for this computer.</param>
     /// <param name="sameServer">Both sides are the same machine, reached over two connections.</param>
-    public FilesView(FileServer server, FileServer? other, DialogHost dialogs, bool sameServer = false)
+    /// <param name="remoteOnly">Show the server's folders only, with this computer's kept for the files that come back.</param>
+    public FilesView(FileServer server, FileServer? other, DialogHost dialogs, bool sameServer = false, bool remoteOnly = false)
     {
         _dialogs = dialogs;
+        _remoteOnly = remoteOnly && other is null;
         _browse = new Browser(server.Connect);
         _serverName = server.Name;
         _otherName = other?.Name;
@@ -168,17 +173,28 @@ public sealed class FilesView : UserControl
 
         var panels = new Grid();
         var splitter = new GridSplitter { Background = ElioColors.Border, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
-        panels.Children.Add(Local);
-        panels.Children.Add(splitter);
-        panels.Children.Add(Remote);
-        ArrangePanels(panels, splitter, stacked: false);
 
-        // Side by side, each side is too narrow to read once the screen is: a phone held upright, or a pane beside a terminal. One above the other, each has the whole width.
-        panels.SizeChanged += (_, e) =>
+        if (_remoteOnly)
         {
-            bool stacked = e.NewSize.Width < StackBelowWidth;
-            if (stacked != _stacked) ArrangePanels(panels, splitter, stacked);
-        };
+            // The server's folders take the whole pane. This computer's are listed all the same, but nowhere on screen.
+            panels.ColumnDefinitions = new ColumnDefinitions("*");
+            panels.Children.Add(Remote);
+            Grid.SetColumn(Remote, 0);
+        }
+        else
+        {
+            panels.Children.Add(Local);
+            panels.Children.Add(splitter);
+            panels.Children.Add(Remote);
+            ArrangePanels(panels, splitter, stacked: false);
+
+            // Side by side, each side is too narrow to read once the screen is: a phone held upright, or a pane beside a terminal. One above the other, each has the whole width.
+            panels.SizeChanged += (_, e) =>
+            {
+                bool stacked = e.NewSize.Width < StackBelowWidth;
+                if (stacked != _stacked) ArrangePanels(panels, splitter, stacked);
+            };
+        }
 
         var edits = new Border { Padding = new Thickness(12, 2), Child = _editRows, Tag = "edit-rows" };
 
@@ -261,7 +277,9 @@ public sealed class FilesView : UserControl
             return Task.CompletedTask;
         }
 
-        return Task.WhenAll(Begin(Local, connectOther || !BetweenServers, null), Begin(Remote, connect, path));
+        // This computer's side is not on screen when only the server's is shown, so it opens at the folder downloads go to.
+        string? mine = _remoteOnly ? ElioPaths.DownloadDirectory : null;
+        return Task.WhenAll(Begin(Local, connectOther || !BetweenServers, mine), Begin(Remote, connect, path));
     }
 
     // A panel that never listed a folder has no path, and an empty one would be taken for the top of the disk.

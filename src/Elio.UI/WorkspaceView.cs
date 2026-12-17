@@ -1408,7 +1408,7 @@ public sealed partial class WorkspaceView : UserControl
 
         var server = new FileServer(host.Name, cancellation => ConnectFilesAsync(host, Report, cancellation), (command, cancellation) => RunFilesCommandAsync(host, Report, command, cancellation), host.Id.ToString("N"));
         view = other is null
-            ? new FilesView(server, null, _dialogs)
+            ? new FilesView(server, null, _dialogs, remoteOnly: AppServices.Settings.FilesRemoteOnly)
             : new FilesView(server, new FileServer(other.Name, cancellation => ConnectFilesAsync(other, ReportOther, cancellation), (command, cancellation) => RunFilesCommandAsync(other, ReportOther, command, cancellation), other.Id.ToString("N")), _dialogs, sameServer: other.Id == host.Id);
         var pane = new FilesPane(host, view, other) { Owner = this };
         view.GotFocus += (_, _) => pane.Owner.MakeActive(pane);
