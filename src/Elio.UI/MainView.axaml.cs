@@ -89,11 +89,35 @@ public partial class MainView : UserControl
 
     private Grid WideLayout()
     {
-        var layout = new Grid { ColumnDefinitions = new ColumnDefinitions($"{SidebarWidth},*") };
+        var layout = new Grid { ColumnDefinitions = Sides(AppServices.Settings.SidebarVisible) };
         Grid.SetColumn(Workspace, 1);
         layout.Children.Add(HostList);
         layout.Children.Add(Workspace);
+        _wide = layout;
+        HostList.IsVisible = AppServices.Settings.SidebarVisible;
         return layout;
+    }
+
+    // The columns of a wide window: the server list, and the terminal taking whatever is left over.
+    private static ColumnDefinitions Sides(bool sidebar) => new(sidebar ? $"{SidebarWidth},*" : "0,*");
+
+    private Grid? _wide;
+
+    /// <summary>
+    /// Shows or hides the list of servers, so that a terminal can have the whole width of the window. The choice is
+    /// kept: a window opens the way it was left.
+    /// </summary>
+    public void ToggleSidebar()
+    {
+        // A phone slides its list over the terminal instead, with a button of its own.
+        if (_wide is null) return;
+
+        bool show = !AppServices.Settings.SidebarVisible;
+        AppServices.Settings.SidebarVisible = show;
+        HostList.IsVisible = show;
+        _wide.ColumnDefinitions = Sides(show);
+        AppServices.SaveSettings();
+        Workspace.FocusActive();
     }
 
     // Closes the server list if it is open, and says whether it was. Only a phone has one that closes.
@@ -224,6 +248,8 @@ public partial class MainView : UserControl
             case "keychain": _ = ShowKeychainAsync(); break;
             case "shortcuts": _ = ShowShortcutsAsync(); break;
             case "workspaces": _ = ShowWorkspacesAsync(); break;
+            case "toggle-sidebar": ToggleSidebar(); break;
+            case "toggle-files": _ = Workspace.ToggleFilesBesideAsync(); break;
             case "font-larger": ChangeFontSize(AppServices.Settings.FontSize + 1); break;
             case "font-smaller": ChangeFontSize(AppServices.Settings.FontSize - 1); break;
             case "font-reset": ChangeFontSize(DefaultFontSize); break;
@@ -430,6 +456,8 @@ public partial class MainView : UserControl
         ("copy-output", L.T("Copy the last command's output")),
         ("picture", L.T("Take a picture of this terminal")),
         ("history", L.T("Command history")),
+        ("toggle-sidebar", L.T("Show or hide the server list")),
+        ("toggle-files", L.T("Show or hide the server's files")),
         ("font-larger", L.T("Larger text")),
         ("font-smaller", L.T("Smaller text")),
         ("font-reset", L.T("Reset text size")),
@@ -460,6 +488,8 @@ public partial class MainView : UserControl
             new(L.T("Open workspace…"), L.T("Workspaces"), () => _ = ChooseWorkspaceToOpenAsync()),
             new(L.T("Rename workspace…"), L.T("Workspaces"), () => _ = RenameWorkspaceAsync()),
             new(L.T("Delete workspace…"), L.T("Workspaces"), () => _ = DeleteWorkspaceAsync()),
+            new(L.T("Show or hide the server's files"), L.T("Pane"), () => _ = Workspace.ToggleFilesBesideAsync()),
+            new(L.T("Show or hide the server list"), L.T("App"), ToggleSidebar),
             new(L.T("Open files beside"), L.T("Pane"), () => _ = Workspace.OpenFilesBesideAsync()),
             new(L.T("Open files with another server…"), L.T("Pane"), () => _ = OpenFilesWithAnotherAsync(Workspace.ActiveHost)),
             new(L.T("Turn broadcast input on / off"), L.T("Pane"), Workspace.ToggleBroadcast),

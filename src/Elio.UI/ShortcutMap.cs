@@ -30,6 +30,8 @@ public sealed class ShortcutMap
             ["font-larger"] = $"{primary}+OemPlus",
             ["font-smaller"] = $"{primary}+OemMinus",
             ["font-reset"] = $"{primary}+D0",
+            ["toggle-sidebar"] = $"{primary}+Shift+A",
+            ["toggle-files"] = $"{primary}+Shift+G",
             ["settings"] = $"{primary}+OemComma",
             ["shortcuts"] = $"{primary}+Shift+K",
             ["broadcast"] = $"{primary}+Shift+B",

@@ -499,6 +499,12 @@ public sealed class WorkspaceTab
     /// <summary>A bell, a notification or a finished task in this tab while another tab was in front.</summary>
     public bool NeedsAttention { get; internal set; }
 
+    /// <summary>
+    /// Set when the user put the files of the server away, so that they are not opened again on their own when the
+    /// session reconnects. Cleared when they are asked for.
+    /// </summary>
+    internal bool FilesHidden { get; set; }
+
     /// <summary>The progress a program in this tab is reporting, if any is.</summary>
     /// <remarks>Several panes reporting at once are shown as one: their average, and an error if any has one.</remarks>
     public TerminalProgress Progress
@@ -1452,6 +1458,28 @@ public sealed partial class WorkspaceView : UserControl
         if (_current is WorkspaceTab tab) await ClosePaneAsync(tab, tab.Active);
     }
 
+    /// <summary>
+    /// Puts the files of the server in front beside its terminal, or takes them away when they are there. A tab that
+    /// has had them taken away keeps them away, rather than having them opened again when the session reconnects.
+    /// </summary>
+    public async Task ToggleFilesBesideAsync()
+    {
+        if (_current is not WorkspaceTab tab) return;
+
+        List<FilesPane> files = tab.AllPanes.OfType<FilesPane>().ToList();
+        if (files.Count == 0)
+        {
+            if (await OpenFilesBesideAsync() is not null) tab.FilesHidden = false;
+            return;
+        }
+
+        // Closing a browser has to be the user's own wish before anything it is doing is stopped.
+        if (!await CanCloseAsync(files)) return;
+
+        tab.FilesHidden = true;
+        foreach (FilesPane pane in files) await ClosePaneAsync(tab, pane);
+    }
+
     private async Task<bool> CanCloseAsync(IEnumerable<ContentPane> panes)
     {
         int running = panes.OfType<FilesPane>().SelectMany(p => p.View.Queue.Jobs).Count(j => !j.IsFinished);
@@ -1977,7 +2005,10 @@ public sealed partial class WorkspaceView : UserControl
         };
         if (AppServices.MobileLayout) menu.Insert(0, MenuItemFor(L.T("Select text"), pane.View.SelectWithNextTouch));
         menu.Add(MenuItemFor(L.T("Find in output"), pane.ShowFind));
-        if (host.Kind == HostKind.Ssh) menu.Add(MenuItemFor(L.T("Open files beside"), () => _ = pane.Owner.OpenFilesBesideAsync()));
+
+        // The two things a window can be without, reachable from where the eye already is.
+        menu.Add(MenuItemFor(L.T("Show or hide the server list"), () => RunCommand?.Invoke("toggle-sidebar")));
+        if (host.Kind == HostKind.Ssh) menu.Add(MenuItemFor(L.T("Show or hide the server's files"), () => _ = pane.Owner.ToggleFilesBesideAsync()));
         if (host.Kind == HostKind.Serial) menu.Add(MenuItemFor(L.T("Send hex"), () => _ = pane.Owner.SendHexAsync(pane)));
         menu.Add(MenuItemFor(L.T("Turn broadcast input on / off"), () => pane.Owner.ToggleBroadcast()));
         menu.Add(MenuItemFor(L.T("Include this pane in broadcast / leave it out"), () => pane.Owner.ToggleLeftOut(pane)));
@@ -2153,7 +2184,7 @@ public sealed partial class WorkspaceView : UserControl
     private void OpenFilesForNewSession(TerminalPane pane)
     {
         if (!AppServices.Settings.OpenFilesWithSsh || pane.Host.Kind != HostKind.Ssh) return;
-        if (pane.Tab is not WorkspaceTab tab || tab.AllPanes.Any(other => other is FilesPane)) return;
+        if (pane.Tab is not WorkspaceTab tab || tab.FilesHidden || tab.AllPanes.Any(other => other is FilesPane)) return;
 
         _ = OpenFilesForNewSessionAsync(tab, pane.Host);
     }

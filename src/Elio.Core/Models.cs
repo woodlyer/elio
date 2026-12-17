@@ -513,6 +513,12 @@ public sealed class AppSettings : IVersionedFile
     /// </summary>
     public bool FilesRemoteOnly { get; set; } = true;
 
+    /// <summary>
+    /// Whether the list of servers is shown on the left of a wide window. The terminal takes the whole width when it
+    /// is not, and the shortcut that hides it brings it back.
+    /// </summary>
+    public bool SidebarVisible { get; set; } = true;
+
     /// <summary>Whether the interface around the terminal is light. The terminal's own colors are its theme.</summary>
     public bool LightInterface { get; set; }
 

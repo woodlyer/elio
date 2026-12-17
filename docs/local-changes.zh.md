@@ -34,6 +34,7 @@
 | `2dd458e` Put a server's files beside its terminal, and let them follow the shell | SSH 会话自动在旁边打开文件面板；远端 cwd 跟随（OSC 7） | `Models.cs`、`WorkspaceView.cs`、`TerminalText.cs`、`Dialogs.cs` |
 | `502a162` Show only the server's files, and stop redrawing while a syllable is composed | 文件面板默认只显示远端目录；组字期间不再触发重绘（修掉删除时闪回旧字） | `FilesView.cs`、`WorkspaceView.cs`、`Models.cs`、`Dialogs.cs`、`TerminalView.cs` |
 | `582483a` Merge upstream/main into the local branch | 合并上游（AI over HTTP 等），解决设置面板行列表冲突 | `Dialogs.cs` |
+| `7a2f0a5` Let a window do without the server list and the server's files | 服务器列表、文件面板都可以显示/隐藏（快捷键 + 右键菜单 + 命令面板），列表状态记忆 | `Models.cs`、`MainView.axaml.cs`、`WorkspaceView.cs`、`ShortcutMap.cs`、`zh-Hans.json` |
 
 ### 提交 1：中文输入的根因
 
@@ -131,6 +132,13 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 
 默认中文界面：设置 → 语言 → `简体中文`（重启生效），或直接改 `settings.json` 的 `"Language": "zh-Hans"`。
 
+### 提交 8：两侧都可以收起来
+
+- **服务器列表**：`Ctrl+Shift+A`（命令面板里的「显示或隐藏服务器列表」、终端右键菜单同一项）收起/展开；宽度在收起时是 0，终端吃满整行；状态写进 `settings.json`（`SidebarVisible`），下次启动保持。手机布局有自己的抽屉，不受影响。
+- **文件面板**：`Ctrl+Shift+G`（或右键菜单「显示或隐藏服务器文件面板」）——有就关（关之前照旧会问"传输未完成/未保存的编辑"），没有就开。
+- 手动关掉文件面板的标签页会记住（`WorkspaceTab.FilesHidden`），会话重连时**不会**再自动弹出来，除非你再按一次。
+- 为什么不给 `Ctrl+B`：那是 tmux 的前缀键，被窗口级快捷键吃掉会让 tmux 用户难受。
+
 ## 四、手工验收清单
 
 1. **中文输入**：打开本地 shell（`Ctrl+Shift+L`），输入法打中文 → 候选框出现在光标处而不是窗口左下角；
@@ -141,6 +149,7 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 4. **字距**：字距拖到 1 时字符之间出现空隙；`vim` 里的表格线仍对齐（不超过 1 建议不动）。
 5. **取消不落盘**：改三个滑杆后按取消 → 终端立刻回到原字号/行距；再进设置确认滑杆还是原值。
 6. **简洁窗口**：默认看不到 Localtonet 面板和 Sync/工作区按钮；设置里关掉"简洁窗口"后重启 → 全部回来。
+7. **两侧收放**：`Ctrl+Shift+A` 收起左侧列表（终端铺满），再按回来；`Ctrl+Shift+G` 收起右侧文件面板，再按回来；重启后列表的显隐状态保持。
 7. **中文退格**：输入法里打 `nihao`，按 Backspace 只删拼音字母，终端里已有的字不动，**屏幕上不出现旧字闪回**；再按 Enter 上屏，只上屏一次。删已上屏的中文（终端里的字）时应当只有一次干净的重绘。
 8. **高亮**：`echo ERROR failure at 10.0.0.1 WARN deprecated INFO https://example.com done 12ms` 一行里，错误红/暗红底、WARN 琥珀、IP 紫、URL 蓝、`12ms` 灰；设置里点「添加常用规则」可给老配置补上。
 9. **SFTP**：双击一台 SSH 服务器 → 连上后右侧自动出现文件面板，**只有服务器目录**（没有本机那一栏）；上传/下载都还在，下载落到「下载」文件夹；在终端里 `cd /var/log` 回车（先执行过一次「Mark commands in this shell」）→ 面板跟到 `/var/log`。设置里关掉「只显示服务器的目录」可切回左右两栏复制模式。
