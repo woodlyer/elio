@@ -19,7 +19,14 @@ namespace Elio.UI.Terminal;
 
 /// <summary>A rule to color terminal output by: what to look for, and the colors the match is drawn in.</summary>
 /// <param name="Background">A color to paint behind the match, or 0 to leave the program's own background.</param>
-public readonly record struct HighlightStyle(Regex Pattern, uint Foreground, uint Background);
+public readonly record struct HighlightStyle(Regex Pattern, uint Foreground, uint Background, bool Underline = false)
+{
+    /// <summary>Whether the pattern has a group, which is the part of a match that is marked.</summary>
+    public bool HasGroup { get; } = RegexGroup(Pattern);
+
+    // A pattern is asked once whether it has a group, and the answer is kept: it cannot change.
+    private static bool RegexGroup(Regex pattern) => pattern is not null && pattern.GetGroupNumbers().Length > 1;
+}
 
 /// <summary>How a terminal looks and reacts.</summary>
 public sealed record TerminalAppearance(double FontSize, double LineSpacing, double LetterSpacing, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<HighlightStyle> Highlights)

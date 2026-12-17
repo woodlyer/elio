@@ -518,12 +518,21 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
 
         if (!any) return;
 
+        // One copy of the line as text for the rules to read, made only where there is a rule to read it.
+        string line = new(text);
+
         foreach (HighlightStyle rule in highlights)
         {
-            foreach (ValueMatch match in rule.Pattern.EnumerateMatches(text))
+            foreach ((int start, int length) in HighlightRules.Ranges(rule, line))
             {
-                for (int i = match.Index; i < match.Index + match.Length && i < cells.Length; i++) cells[i].Foreground = rule.Foreground;
-                if (rule.Background != 0) row.Highlights.Add((match.Index * fonts.CellWidth, match.Length * fonts.CellWidth, rule.Background));
+                int end = Math.Min(start + length, cells.Length);
+                for (int i = start; i < end; i++)
+                {
+                    cells[i].Foreground = rule.Foreground;
+                    if (rule.Underline) cells[i].Underline = UnderlineStyle.Single;
+                }
+
+                if (rule.Background != 0) row.Highlights.Add((start * fonts.CellWidth, length * fonts.CellWidth, rule.Background));
             }
         }
     }

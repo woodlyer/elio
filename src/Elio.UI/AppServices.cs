@@ -194,7 +194,10 @@ public static class AppServices
     /// </summary>
     public static void PreviewSettings() => SettingsChanged?.Invoke();
 
-    private static List<HighlightStyle> CompileHighlights() => HighlightRules.Compile(Settings.Highlights);
+    // The syntax definition's rules first, then the ones the user wrote: where both mark the same character, the
+    // user's own choice is the one that shows.
+    private static List<HighlightStyle> CompileHighlights() =>
+        HighlightRules.Compile(HighlightSyntax.Rules(Settings.HighlightSyntax).Concat(Settings.Highlights));
 
     private static readonly string HistoryPath = Path.Combine(ElioPaths.DataDirectory, "history.txt");
 

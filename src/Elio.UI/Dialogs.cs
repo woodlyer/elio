@@ -969,6 +969,16 @@ public sealed partial class DialogHost : Panel
         TextBox summon = Input(settings.SummonKey, tag: "summon");
         CheckBox fromTop = Check(L.T("Drop the window down from the top of the screen"), settings.SummonFromTop, "summon-top");
         TextBox highlights = MultiLine(string.Join('\n', settings.Highlights.Select(FormatHighlight)), "highlights");
+
+        // The syntax definitions other clients ship: the words that say how a line went, a shell's own words, and so on.
+        var syntaxNames = HighlightSyntax.All.Select(one => L.T(one.Name)).ToList();
+        var syntax = new ComboBox
+        {
+            ItemsSource = syntaxNames,
+            SelectedIndex = Math.Max(0, HighlightSyntax.All.ToList().FindIndex(one => one.Id == settings.HighlightSyntax)),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Tag = "syntax-highlighting",
+        };
         Button presets = MakeButton(L.T("Add the common rules"), primary: false);
         presets.Tag = "highlight-presets";
         presets.Click += (_, _) =>
@@ -979,6 +989,12 @@ public sealed partial class DialogHost : Panel
                 if (!written.Any(existing => string.Equals(existing.Pattern, rule.Pattern, StringComparison.Ordinal))) lines.Add(FormatHighlight(rule));
             highlights.Text = string.Join('\n', lines);
         };
+        syntax.SelectionChanged += (_, _) =>
+        {
+            settings.HighlightSyntax = HighlightSyntax.All[Math.Max(0, syntax.SelectedIndex)].Id;
+            Preview();
+        };
+
         TextBox triggers = MultiLine(string.Join('\n', settings.Triggers), "triggers");
         Button save = MakeButton(L.T("Save"), primary: true);
         Button cancel = MakeButton(L.T("Cancel"), primary: false);
@@ -1019,13 +1035,14 @@ public sealed partial class DialogHost : Panel
             if (helloOffered && (hello.IsChecked == true) != vault.HelloEnabled) _ = ChangeHelloAsync(vault, hello.IsChecked == true);
             if (lockApp.IsVisible && (lockApp.IsChecked == true) != settings.LockApp) _ = ChangeLockAsync(lockApp.IsChecked == true);
             if (links is not null && (openLinks.IsChecked == true) != linksWereOurs) _ = ChangeLinksAsync(links, openLinks.IsChecked == true);
+            settings.HighlightSyntax = HighlightSyntax.All[Math.Max(0, syntax.SelectedIndex)].Id;
             settings.Highlights = (highlights.Text ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(ParseHighlight).ToList();
             settings.Triggers = (triggers.Text ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
             result.TrySetResult(true);
         };
         cancel.Click += (_, _) => result.TrySetResult(false);
 
-        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), sizeRow, lineRow, letterRow, light, simple, ligatures, restore, updates, copy, paste, filesBeside, remoteOnly, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Text to highlight (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
+        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), sizeRow, lineRow, letterRow, light, simple, ligatures, restore, updates, copy, paste, filesBeside, remoteOnly, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Syntax highlighting"), syntax), Field(L.T("Text to highlight as well (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
     }
 
     /// <summary>

@@ -256,6 +256,15 @@ public sealed class HighlightRule
 
     /// <summary>The color painted behind it, or 0 to leave the background as the program drew it.</summary>
     public uint Background { get; set; }
+
+    /// <summary>Whether the matched text is underlined as well.</summary>
+    public bool Underline { get; set; }
+
+    /// <summary>
+    /// Whether the pattern tells upper case from lower. Off, as it is in the syntax definitions other clients ship,
+    /// so that <c>Error</c> and <c>ERROR</c> are marked by a rule written for <c>error</c>.
+    /// </summary>
+    public bool CaseSensitive { get; set; }
 }
 
 public sealed class HostGroup
@@ -514,6 +523,12 @@ public sealed class AppSettings : IVersionedFile
     public bool FilesRemoteOnly { get; set; } = true;
 
     /// <summary>
+    /// The syntax definition whose words are colored in the terminal, by <see cref="HighlightSyntax.All"/>. Empty
+    /// leaves the output in the colors the program asked for.
+    /// </summary>
+    public string HighlightSyntax { get; set; } = "standard";
+
+    /// <summary>
     /// Whether the list of servers is shown on the left of a wide window. The terminal takes the whole width when it
     /// is not, and the shortcut that hides it brings it back.
     /// </summary>
@@ -567,7 +582,9 @@ public sealed class AppSettings : IVersionedFile
 
     /// <summary>Whether the window drops down from the top of the screen when summoned.</summary>
     public bool SummonFromTop { get; set; }
-    public List<HighlightRule> Highlights { get; set; } = HighlightPresets.Create();
+    // A new profile colors output with the syntax definition it starts with; these are the rules someone added on
+    // top of it, which is why the list starts empty.
+    public List<HighlightRule> Highlights { get; set; } = [];
 
     /// <summary>
     /// Words or regular expressions to watch every terminal's output for. A line that matches marks its tab and asks

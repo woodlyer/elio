@@ -69,3 +69,83 @@ public class HighlightRulesTests
         Assert.Equal(HighlightPresets.Create().Count, compiled.Count);
     }
 }
+
+public class HighlightSyntaxTests
+{
+    public static TheoryData<string> Definitions()
+    {
+        var data = new TheoryData<string>();
+        foreach ((string id, _) in HighlightSyntax.All)
+        {
+            if (id.Length > 0) data.Add(id);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Definitions))]
+    public void EveryDefinitionCompilesWhole(string id)
+    {
+        List<HighlightRule> rules = HighlightSyntax.Rules(id);
+
+        // A rule the engine cannot read is dropped without a word, so a definition that loses one is a defect here.
+        Assert.NotEmpty(rules);
+        Assert.Equal(rules.Count, HighlightRules.Compile(rules).Count);
+    }
+
+    [Theory]
+    [MemberData(nameof(Definitions))]
+    public void EveryDefinitionMarksTheWordsItIsAbout(string id)
+    {
+        List<HighlightStyle> rules = HighlightRules.Compile(HighlightSyntax.Rules(id));
+
+        // Each definition is given a line it is meant to have something to say about.
+        string line = id switch
+        {
+            "standard" => "checking disks: connection refused for 10.0.0.1 - done, failed",
+            "shell" => "if [ -f /tmp/x ]; then echo $HOME # note",
+            "cisco" => "interface GigabitEthernet0/1 is up, logging event link-status",
+            "perl" => "use warnings; my $x = shift; if ($x) { print \"ok\"; }",
+            _ => "select * from users where id = 1 -- no",
+        };
+
+        int marked = rules.Sum(rule => HighlightRules.Ranges(rule, line).Count);
+
+        Assert.True(marked > 0, $"{id} marked nothing in: {line}");
+    }
+
+    [Fact]
+    public void ARuleMarksItsGroupAndNotTheCharactersAroundIt()
+    {
+        // The characters a word is found between are there to find it, not to be colored with it.
+        HighlightStyle rule = Assert.Single(HighlightRules.Compile([new HighlightRule { Pattern = @"(?:^|[^A-Za-z_-])(error)(?:$|[^A-Za-z_-])", Color = 0xFF0000 }]));
+
+        List<(int Start, int Length)> ranges = HighlightRules.Ranges(rule, "an error here");
+
+        (int start, int length) = Assert.Single(ranges);
+        Assert.Equal(3, start);
+        Assert.Equal(5, length);
+    }
+
+    [Fact]
+    public void CaseIsToldApartOnlyWhereTheRuleSaysSo()
+    {
+        var loose = new HighlightRule { Pattern = "(ERROR)", Color = 0xFF0000 };
+        var strict = new HighlightRule { Pattern = "(ERROR)", Color = 0xFF0000, CaseSensitive = true };
+
+        var compiled = HighlightRules.Compile([loose, strict]);
+
+        Assert.Single(HighlightRules.Ranges(compiled[0], "an error here"));
+        Assert.Empty(HighlightRules.Ranges(compiled[1], "an error here"));
+        Assert.Single(HighlightRules.Ranges(compiled[1], "an ERROR here"));
+    }
+
+    [Fact]
+    public void AnUnderlineGoesWithTheRule()
+    {
+        HighlightStyle rule = Assert.Single(HighlightRules.Compile([new HighlightRule { Pattern = "(http://x)", Color = 0x00FF00, Underline = true }]));
+
+        Assert.True(rule.Underline);
+    }
+}
