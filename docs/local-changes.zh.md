@@ -35,6 +35,7 @@
 | `502a162` Show only the server's files, and stop redrawing while a syllable is composed | 文件面板默认只显示远端目录；组字期间不再触发重绘（修掉删除时闪回旧字） | `FilesView.cs`、`WorkspaceView.cs`、`Models.cs`、`Dialogs.cs`、`TerminalView.cs` |
 | `582483a` Merge upstream/main into the local branch | 合并上游（AI over HTTP 等），解决设置面板行列表冲突 | `Dialogs.cs` |
 | `7a2f0a5` Let a window do without the server list and the server's files | 服务器列表、文件面板都可以显示/隐藏（快捷键 + 右键菜单 + 命令面板），列表状态记忆 | `Models.cs`、`MainView.axaml.cs`、`WorkspaceView.cs`、`ShortcutMap.cs`、`zh-Hans.json` |
+| `Mouse chrome` Let the mouse put the sides away, and let the bar maximize | 标题栏加两个按钮（列表 / 文件面板）；双击标题栏最大化/还原 | `WorkspaceView.cs` |
 
 ### 提交 1：中文输入的根因
 
@@ -139,6 +140,12 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 - 手动关掉文件面板的标签页会记住（`WorkspaceTab.FilesHidden`），会话重连时**不会**再自动弹出来，除非你再按一次。
 - 为什么不给 `Ctrl+B`：那是 tmux 的前缀键，被窗口级快捷键吃掉会让 tmux 用户难受。
 
+### 提交 9：鼠标也能收放，双击标题栏最大化
+
+- **标题栏左侧**多了一个「☰」按钮：点一下收起/展开服务器列表；**标题栏右侧**多了一个「文件夹」按钮：点一下收起/展开当前会话的文件面板（只有 SSH 会话才显示这个按钮，本地终端不显示）。
+- 两个按钮在标签栏里，**列表收起后也在**，所以永远找得到回来的路；键盘那两套快捷键、右键菜单、命令面板都还在。
+- **双击标题栏空白处**现在会最大化 / 还原窗口。原因是上游的标题栏把第一次按下的点击直接交给了 `BeginMoveDrag`，拖动循环把第二下吞掉了，`DoubleTapped` 永远等不到。现在改成在同一次 `PointerPressed` 里按 `e.ClickCount` 分支：1 = 拖动窗口，2 = 最大化/还原。
+
 ## 四、手工验收清单
 
 1. **中文输入**：打开本地 shell（`Ctrl+Shift+L`），输入法打中文 → 候选框出现在光标处而不是窗口左下角；
@@ -149,6 +156,7 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 4. **字距**：字距拖到 1 时字符之间出现空隙；`vim` 里的表格线仍对齐（不超过 1 建议不动）。
 5. **取消不落盘**：改三个滑杆后按取消 → 终端立刻回到原字号/行距；再进设置确认滑杆还是原值。
 6. **简洁窗口**：默认看不到 Localtonet 面板和 Sync/工作区按钮；设置里关掉"简洁窗口"后重启 → 全部回来。
+7. **鼠标收放**：标题栏左边的 ☰ 点一下列表收起、再点展开；连一台 SSH 服务器，标题栏右边出现文件夹按钮，点一下文件面板收起/展开；本地终端看不到那个按钮。双击标题栏空白处 → 最大化，再双击 → 还原（拖动标题栏仍能移动窗口）。
 7. **两侧收放**：`Ctrl+Shift+A` 收起左侧列表（终端铺满），再按回来；`Ctrl+Shift+G` 收起右侧文件面板，再按回来；重启后列表的显隐状态保持。
 7. **中文退格**：输入法里打 `nihao`，按 Backspace 只删拼音字母，终端里已有的字不动，**屏幕上不出现旧字闪回**；再按 Enter 上屏，只上屏一次。删已上屏的中文（终端里的字）时应当只有一次干净的重绘。
 8. **高亮**：`echo ERROR failure at 10.0.0.1 WARN deprecated INFO https://example.com done 12ms` 一行里，错误红/暗红底、WARN 琥珀、IP 紫、URL 蓝、`12ms` 灰；设置里点「添加常用规则」可给老配置补上。

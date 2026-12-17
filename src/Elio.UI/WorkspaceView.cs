@@ -675,6 +675,8 @@ public sealed partial class WorkspaceView : UserControl
     private readonly DialogHost _dialogs;
     private readonly List<WorkspaceTab> _tabs = [];
     private readonly TabStripPanel _tabStrip = new() { SmallestTabWidth = AppServices.MobileLayout ? 56 : 44 };
+    private Button _sidebarToggle = null!;
+    private Button _filesToggle = null!;
     private readonly Border _tabTrack;
     private readonly Panel _content = new();
     private readonly TextBlock _empty = new() { Text = AppServices.MobileLayout ? L.T("Tap a server in the list to connect.") : L.T("Double-click a server on the left to connect."), Foreground = ElioColors.TextMuted, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
@@ -751,19 +753,56 @@ public sealed partial class WorkspaceView : UserControl
             VerticalAlignment = VerticalAlignment.Center,
             Child = _tabStrip,
         };
+        // The two things the window can be without, within reach of the mouse: the list of servers, and the files of
+        // the server in front. They sit in the bar with the tabs, so they are there whether or not the list is.
+        _sidebarToggle = ElioStyle.IconButton(ElioStyle.Icon(ElioStyle.IconMenu, ElioColors.TextMuted), L.T("Show or hide the server list"), 26);
+        _sidebarToggle.Tag = "sidebar-toggle";
+        _sidebarToggle.Focusable = false;
+        _sidebarToggle.Click += (_, _) => RunCommand?.Invoke("toggle-sidebar");
+
+        _filesToggle = ElioStyle.IconButton(ElioStyle.Icon(ElioStyle.IconSubfolders, ElioColors.TextMuted), L.T("Show or hide the server's files"), 26);
+        _filesToggle.Tag = "files-toggle";
+        _filesToggle.Focusable = false;
+        _filesToggle.IsVisible = false;
+        _filesToggle.Click += (_, _) => _ = ToggleFilesBesideAsync();
+
+        var bar = new DockPanel();
+        if (!AppServices.MobileLayout)
+        {
+            DockPanel.SetDock(_sidebarToggle, Dock.Left);
+            DockPanel.SetDock(_filesToggle, Dock.Right);
+            bar.Children.Add(_sidebarToggle);
+            bar.Children.Add(_filesToggle);
+        }
+        bar.Children.Add(_tabTrack);
+
         var titleBar = new Border
         {
             Background = ElioColors.Window,
             Height = AppServices.MobileLayout ? TabHeight + 8 : 38,
             Padding = new Thickness(AppServices.MobileLayout ? 46 : 6, 0, OperatingSystem.IsWindows() && !AppServices.MobileLayout ? CaptionButtonsWidth : 6, 0),
-            Child = _tabTrack,
+            Child = bar,
         };
 
         _emptyState = BuildWelcome();
         AcceptServersWhenEmpty();
+
+        // The empty bar drags the window, as a caption does, and a second click on it fills the screen and puts it
+        // back. Both are read from the same press, because starting a move drag takes the mouse down with it: a
+        // double click could never be seen as one if the first press had already begun dragging the window.
+        bool Bar(object? source) => ReferenceEquals(source, titleBar) || ReferenceEquals(source, bar);
         titleBar.PointerPressed += (_, e) =>
         {
-            if (e.Source == titleBar && TopLevel.GetTopLevel(this) is Window window) window.BeginMoveDrag(e);
+            if (!Bar(e.Source) || TopLevel.GetTopLevel(this) is not Window window) return;
+
+            if (e.ClickCount == 2)
+            {
+                window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                e.Handled = true;
+                return;
+            }
+
+            if (e.ClickCount == 1) window.BeginMoveDrag(e);
         };
 
         var stopBroadcast = new Button { Content = L.T("Stop broadcast"),Padding = new Thickness(10, 2), FontSize = ElioStyle.SmallFontSize, CornerRadius = new CornerRadius(6), Background = new SolidColorBrush(Colors.White, 0.24), Foreground = ElioColors.AccentText, Tag = "broadcast-stop" };
@@ -2630,6 +2669,7 @@ public sealed partial class WorkspaceView : UserControl
             _content.Children.Add(_emptyState);
         }
 
+        UpdateChrome();
         RebuildTabStrip();
     }
 
@@ -2647,6 +2687,7 @@ public sealed partial class WorkspaceView : UserControl
 
         if (tab != _current) return;
 
+        UpdateChrome();
         _broadcastBar.IsVisible = tab.Broadcast;
         int receiving = tab.Panes.Count(p => !p.LeftOutOfBroadcast);
         _broadcastText.Text = L.T("Broadcast is on: what you type goes to {0} panes at once.", receiving);
@@ -2737,6 +2778,9 @@ public sealed partial class WorkspaceView : UserControl
         split.Visual = grid;
         return grid;
     }
+
+    // The files of a server are only a thing to show where there is a server: SFTP is what a file browser speaks.
+    private void UpdateChrome() => _filesToggle.IsVisible = _current?.Active.Host.Kind == HostKind.Ssh;
 
     private void MakeActive(ContentPane pane)
     {
