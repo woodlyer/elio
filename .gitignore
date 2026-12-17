@@ -496,3 +496,6 @@ $RECYCLE.BIN/
 # Planning notes that are not part of the public project
 /internal/
 /src/Elio.Android/key.keystore
+
+# What the build decides about keeping its data beside the program (written by Elio.Desktop.csproj)
+src/Elio.Desktop/ProgramBuildSettings.g.cs

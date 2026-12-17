@@ -9,6 +9,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Elio.Core;
+using AvaloniaEdit;
+using AvaloniaEdit.Indentation;
 
 namespace Elio.UI.Files;
 
@@ -46,7 +48,7 @@ public sealed class FileEditorView : UserControl
     private readonly bool _phone = AppServices.MobileLayout;
     private readonly double _target;
 
-    private readonly TextBox _box;
+    private readonly TextEditor _box;
     private readonly Ellipse _dirtyDot;
     private readonly Button _save;
     private readonly Button _undo;
@@ -97,23 +99,27 @@ public sealed class FileEditorView : UserControl
         Background = ElioColors.Window;
         Tag = "file-editor";
 
-        _box = new TextBox
+        _box = new TextEditor
         {
-            AcceptsReturn = true,
-            AcceptsTab = true,
             IsReadOnly = readOnly,
-            NewLine = "\n",
+            ShowLineNumbers = true,
             FontFamily = ElioStyle.CodeFont,
             FontSize = ClampSize(AppServices.Settings.EditorFontSize),
             Padding = new Thickness(_phone ? 10 : 14, 10),
-            CornerRadius = default,
             BorderThickness = new Thickness(0),
             Background = ElioColors.Window,
             Text = _saved,
             Tag = "editor-box",
         };
+        _box.Options.AcceptsTab = true;
+        _box.Options.ConvertTabsToSpaces = false;
+        _box.Options.IndentationSize = 4;
+        _box.Options.HighlightCurrentLine = true;
+        _box.Options.EnableImeSupport = true;
+        _box.Options.AllowScrollBelowDocument = true;
+        _box.TextArea.IndentationStrategy = new DefaultIndentationStrategy();
+        _box.SyntaxHighlighting = EditorSyntax.Of(_location, null);
         ApplyWrap();
-        ConfigureInput(_box);
 
         _dirtyDot = new Ellipse { Width = 7, Height = 7, Fill = ElioColors.Accent, VerticalAlignment = VerticalAlignment.Center, IsVisible = false, Tag = "editor-dirty" };
 
@@ -156,7 +162,8 @@ public sealed class FileEditorView : UserControl
             RunFind(select: false);
         };
 
-        _box.PropertyChanged += OnBoxChanged;
+        _box.TextChanged += (_, _) => { UpdateDirty(); if (_findBar.IsVisible) RestartFind(); ScheduleStatus(); };
+        _box.TextArea.Caret.PositionChanged += (_, _) => ScheduleStatus();
         _box.AddHandler(KeyDownEvent, OnBoxKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, OnViewKeyDown, RoutingStrategies.Tunnel);
         _query.AddHandler(KeyDownEvent, OnQueryKeyDown, RoutingStrategies.Tunnel);
@@ -482,18 +489,8 @@ public sealed class FileEditorView : UserControl
 
     #region Text
 
-    private void OnBoxChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    private void ScheduleStatus()
     {
-        if (e.Property == TextBox.TextProperty)
-        {
-            UpdateDirty();
-            if (_findBar.IsVisible) RestartFind();
-        }
-        else if (e.Property != TextBox.CaretIndexProperty && e.Property != TextBox.SelectionStartProperty && e.Property != TextBox.SelectionEndProperty)
-        {
-            return;
-        }
-
         _statusTimer.Stop();
         _statusTimer.Start();
     }
@@ -518,8 +515,8 @@ public sealed class FileEditorView : UserControl
     private void ShowPosition()
     {
         string text = _box.Text ?? string.Empty;
-        (int line, int column) = EditorText.LineColumn(text, _box.CaretIndex);
-        int selected = Math.Abs(_box.SelectionEnd - _box.SelectionStart);
+        (int line, int column) = EditorText.LineColumn(text, _box.CaretOffset);
+        int selected = Math.Abs(SelectionEnd - _box.SelectionStart);
 
         string shown = L.T("Ln {0}, Col {1}", line, column) + " · " + L.T("{0} lines", EditorText.LineCount(text));
         if (selected > 0) shown += " · " + L.T("{0} selected", selected);
@@ -542,10 +539,11 @@ public sealed class FileEditorView : UserControl
         int length = (_box.Text ?? string.Empty).Length;
         start = Math.Clamp(start, 0, length);
         end = Math.Clamp(end, 0, length);
-        _box.SelectionEnd = end;
-        _box.CaretIndex = end;
-        _box.SelectionStart = start;
+        _box.Select(start, Math.Max(0, end - start));
     }
+
+    /// <summary>The end of what is chosen, or the caret when nothing is.</summary>
+    private int SelectionEnd => _box.SelectionStart + _box.SelectionLength;
 
     /// <summary>Puts text in place of what is chosen, or at the caret, the way typing would, so that it can be undone.</summary>
     private void Insert(string text)
@@ -586,8 +584,8 @@ public sealed class FileEditorView : UserControl
         if (_readOnly) return;
 
         string text = NormalizedText();
-        int start = Math.Min(_box.SelectionStart, _box.SelectionEnd);
-        int end = Math.Max(_box.SelectionStart, _box.SelectionEnd);
+        int start = Math.Min(_box.SelectionStart, SelectionEnd);
+        int end = Math.Max(_box.SelectionStart, SelectionEnd);
 
         // A selection over several lines is moved in as a whole, as it is in any editor.
         if (end > start && text.AsSpan(start, end - start).Contains('\n')) Apply(EditorText.Indent(text, start, end, _indent));
@@ -599,8 +597,8 @@ public sealed class FileEditorView : UserControl
         if (_readOnly) return;
 
         string text = NormalizedText();
-        int start = Math.Min(_box.SelectionStart, _box.SelectionEnd);
-        int end = Math.Max(_box.SelectionStart, _box.SelectionEnd);
+        int start = Math.Min(_box.SelectionStart, SelectionEnd);
+        int end = Math.Max(_box.SelectionStart, SelectionEnd);
         Apply(EditorText.Outdent(text, start, end, _indent));
     }
 
@@ -608,7 +606,7 @@ public sealed class FileEditorView : UserControl
     {
         _box.Focus();
         string text = _box.Text ?? string.Empty;
-        int caret = _box.CaretIndex;
+        int caret = _box.CaretOffset;
 
         int target;
         if (lines != 0)
@@ -628,7 +626,7 @@ public sealed class FileEditorView : UserControl
     {
         string text = _box.Text ?? string.Empty;
         int lines = EditorText.LineCount(text);
-        (int current, _) = EditorText.LineColumn(text, _box.CaretIndex);
+        (int current, _) = EditorText.LineColumn(text, _box.CaretOffset);
 
         string? answer = await _dialogs.AskTextAsync(L.T("Go to line"), L.T("Line number (1 to {0})", lines), current.ToString(), L.T("Go"));
         if (answer is not null && int.TryParse(answer, out int line))
@@ -649,8 +647,8 @@ public sealed class FileEditorView : UserControl
 
     private void ApplyWrap()
     {
-        _box.TextWrapping = _wrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        ScrollViewer.SetHorizontalScrollBarVisibility(_box, _wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto);
+        _box.WordWrap = _wrap;
+        _box.HorizontalScrollBarVisibility = _wrap ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
     }
 
     private void SetWrap(bool wrap)
@@ -747,8 +745,8 @@ public sealed class FileEditorView : UserControl
         _replaceRow.IsVisible = replace && !_readOnly;
 
         // What is chosen in the text is what one most often wants to look for.
-        int start = Math.Min(_box.SelectionStart, _box.SelectionEnd);
-        int end = Math.Max(_box.SelectionStart, _box.SelectionEnd);
+        int start = Math.Min(_box.SelectionStart, SelectionEnd);
+        int end = Math.Max(_box.SelectionStart, SelectionEnd);
         string text = _box.Text ?? string.Empty;
         if (end > start && end - start <= 200 && !text.AsSpan(start, end - start).Contains('\n'))
             _query.Text = text.Substring(start, end - start);
@@ -821,8 +819,8 @@ public sealed class FileEditorView : UserControl
         }
 
         string all = _found.Capped ? total.ToString("N0") + "+" : total.ToString("N0");
-        int start = Math.Min(_box.SelectionStart, _box.SelectionEnd);
-        int length = Math.Abs(_box.SelectionEnd - _box.SelectionStart);
+        int start = Math.Min(_box.SelectionStart, SelectionEnd);
+        int length = Math.Abs(SelectionEnd - _box.SelectionStart);
         int at = _found.Matches.FindIndex(m => m.Start == start && m.Length == length);
         _count.Text = at >= 0 ? L.T("{0} of {1}", at + 1, all) : L.T("{0} matches", all);
     }
@@ -844,8 +842,8 @@ public sealed class FileEditorView : UserControl
             return;
         }
 
-        int start = Math.Min(_box.SelectionStart, _box.SelectionEnd);
-        int end = Math.Max(_box.SelectionStart, _box.SelectionEnd);
+        int start = Math.Min(_box.SelectionStart, SelectionEnd);
+        int end = Math.Max(_box.SelectionStart, SelectionEnd);
 
         // Past what is chosen now, so that stepping on moves on from the match that is already chosen.
         int index = forward
@@ -866,8 +864,8 @@ public sealed class FileEditorView : UserControl
         if (_readOnly || (_query.Text ?? string.Empty).Length == 0) return;
 
         Refresh();
-        int start = Math.Min(_box.SelectionStart, _box.SelectionEnd);
-        int length = Math.Abs(_box.SelectionEnd - _box.SelectionStart);
+        int start = Math.Min(_box.SelectionStart, SelectionEnd);
+        int length = Math.Abs(SelectionEnd - _box.SelectionStart);
         int index = _found.Matches.FindIndex(m => m.Start == start && m.Length == length);
 
         // With nothing found chosen yet, the first press only goes to the first one.
@@ -950,7 +948,7 @@ public sealed class FileEditorView : UserControl
         {
             // The new line is made here, so that it is "\n" whatever the system calls a line break, and indented like the one above.
             string text = NormalizedText();
-            Insert(EditorText.NewLineWithIndent(text, Math.Min(_box.SelectionStart, _box.SelectionEnd), _indent));
+            Insert(EditorText.NewLineWithIndent(text, Math.Min(_box.SelectionStart, SelectionEnd), _indent));
         }
         else
         {

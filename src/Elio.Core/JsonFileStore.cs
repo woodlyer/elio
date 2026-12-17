@@ -155,10 +155,14 @@ public static class ElioPaths
 {
     private const string PortableFolder = "data";
 
+    // What a data folder beside the program can be named, in the order it is looked for: the one that makes it a
+    // portable copy of Elio, then the name of this fork. ELIO_DATA_DIR still wins over all of them.
+    private static readonly string[] PortableFolderNames = [PortableFolder, "ElioPortable"];
+
     /// <summary>
-    /// A folder that replaces every usual location, or null to use those. ELIO_DATA_DIR names one, and so does
-    /// a folder called "data" beside the program: that is portable mode, where Elio and everything it keeps
-    /// travel together on one drive and nothing is left behind on the computer.
+    /// A folder that replaces every usual location, or null to use those. ELIO_DATA_DIR names one; so does a folder
+    /// called "data" beside the program, and so does one called "ElioPortable": that is portable mode, where Elio
+    /// and everything it keeps travel together on one drive and nothing is left behind on the computer.
     /// </summary>
     public static string? CustomDirectory
     {
@@ -166,8 +170,13 @@ public static class ElioPaths
         {
             if (Environment.GetEnvironmentVariable("ELIO_DATA_DIR") is { Length: > 0 } custom) return custom;
 
-            string portable = Path.Combine(AppContext.BaseDirectory, PortableFolder);
-            return Directory.Exists(portable) ? portable : null;
+            foreach (string name in PortableFolderNames)
+            {
+                string portable = Path.Combine(AppContext.BaseDirectory, name);
+                if (Directory.Exists(portable)) return portable;
+            }
+
+            return null;
         }
     }
 
@@ -175,14 +184,36 @@ public static class ElioPaths
     public static bool IsPortable =>
         Environment.GetEnvironmentVariable("ELIO_DATA_DIR") is not { Length: > 0 } && CustomDirectory is not null;
 
-    /// <summary>Where settings live.</summary>
-    public static string DataDirectory =>
-        CustomDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Elio");
+    /// <summary>
+    /// Where settings and everything else the program keeps live, one folder for all of it.
+    /// </summary>
+    /// <remarks>
+    /// A copy of the program that was built with <c>-p:PortableMode=true</c> keeps it beside itself, in the folder
+    /// named <c>ElioPortable</c> there: a copy carried on a USB drive takes its servers, its keys and its settings
+    /// with it. A build that was not told otherwise uses the folder the current user's data is kept in, which is
+    /// what the program has always done.
+    /// </remarks>
+    public static string DataDirectory
+    {
+        get
+        {
+            if (CustomDirectory is string custom) return custom;
+            return KeptBesideTheProgram ? Path.Combine(AppContext.BaseDirectory, PortableFolderNames[1])
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Elio");
+        }
+    }
+
+    /// <summary>
+    /// Whether this copy keeps its data beside it rather than under the current user. What the build of the program
+    /// decided is told in here before anything asks for the folder; a build that was not told, and a library built
+    /// on its own, answer as the program has always answered, which is where the current user's data is kept.
+    /// </summary>
+    public static bool KeptBesideTheProgram { get; set; } = false;
 
     /// <summary>Where files sent by a server through the terminal are saved.</summary>
     public static string DownloadDirectory =>
-        CustomDirectory is string custom
-            ? Path.Combine(custom, "downloads")
+        CustomDirectory is string custom || KeptBesideTheProgram
+            ? Path.Combine(DataDirectory, "downloads")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
     /// <summary>Where saved terminal output goes. Under Documents, because people go looking for these.</summary>

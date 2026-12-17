@@ -9,6 +9,9 @@
   <Application.Styles>
     <FluentTheme />
 
+    <!-- The code editor's own styles: line numbers, selection, the search panel, completion. -->
+    <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+
     <!-- Every window, menu and tooltip, and the single view a phone shows, start from the same text. -->
     <Style Selector=":is(TopLevel)">
       <Setter Property="FontFamily" Value="{DynamicResource ElioFont}" />

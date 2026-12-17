@@ -11,6 +11,27 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <!--
+    Where this copy's answer to "keep your data beside yourself" is written, and what that answer is: a file of
+    its own beside the sources of this project, compiled because the SDK takes every file in the project directory
+    in, and ignored by git so that two copies built from one source tree with different answers do not overwrite
+    each other's.
+
+    A build that is told -p:PortableMode=true keeps everything it has beside the program, in the folder named
+    ElioPortable there: servers, keys, settings, downloads and logs, so a copy carried on a USB drive takes them
+    with it. Anything else uses the folder the current user's data is kept in.
+  -->
+  <PropertyGroup>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <DefineConstants Condition="'$(PortableMode)' == 'true'">$(DefineConstants);ELIO_PORTABLE_BY_DEFAULT</DefineConstants>
+  </PropertyGroup>
+
+  <!--
+    The answer is written into the settings file of this build, one task per line: two copies built out of one
+    source tree with different answers would otherwise share the file, and the second would keep the first's.
+  -->
+  <!--
     Not on macOS: there the app is a bundle (build/package-macos.sh), the libraries lie beside the program inside
     it, and they have to be files of their own to be signed. Libraries unpacked at start would be unsigned.
   -->

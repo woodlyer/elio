@@ -14,6 +14,10 @@ internal static partial class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // Where this copy keeps what it has, which its build decided: beside itself when it was built to travel
+        // with its data, and under the current user otherwise. Told before anything asks for the folder.
+        ElioPaths.KeptBesideTheProgram = ProgramBuildSettings.PreserveDataBesideTheProgram;
+
         // No window in this mode: an AI tool started Elio to talk to it over its input and output.
         if (args.Contains("--mcp"))
         {

@@ -6,6 +6,8 @@
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Skia" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
+    <!-- The code editor a file is opened in, built from the project itself (see vendor/AvaloniaEdit). -->
+    <ProjectReference Include="..\..\vendor\AvaloniaEdit\AvaloniaEdit.csproj" />
     <PackageReference Include="SkiaSharp.HarfBuzz" />
   </ItemGroup>
   <ItemGroup>
