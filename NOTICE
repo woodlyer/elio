@@ -16,3 +16,9 @@ vendor/SSH.NET/THIRD-PARTY-NOTICES.TXT.
 
 The Android app reads QR codes with ZXing.Net (https://github.com/micjahn/ZXing.Net),
 Copyright (c) Michael Jahn and the ZXing authors, Apache License 2.0.
+
+The terminal can be drawn in DejaVu Sans Mono (src/Elio.UI/Fonts/DejaVuSansMono*.ttf),
+a font under the Bitstream Vera license: Copyright (c) 2003 by Bitstream, Inc., with
+DejaVu's changes in the public domain. The full terms are in
+src/Elio.UI/Fonts/LICENSE-DejaVu.txt. It is the font the terminal is set to at first,
+since it is drawn thinner than JetBrains Mono, which is bundled beside it.

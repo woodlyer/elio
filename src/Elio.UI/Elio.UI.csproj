@@ -10,6 +10,8 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Fonts\*.ttf" LogicalName="Elio.UI.Fonts.%(Filename)%(Extension)" />
+    <!-- Carried inside the program as well, so that a copy of it ships with the font it is for. -->
+    <EmbeddedResource Include="Fonts\LICENSE-DejaVu.txt" LogicalName="Elio.UI.Fonts.LICENSE-DejaVu.txt" />
     <!-- The same two again for the controls that draw text with Avalonia: the editor and the preview show code, which needs letters of one width. -->
     <AvaloniaResource Include="Fonts\JetBrainsMono-Regular.ttf" />
     <AvaloniaResource Include="Fonts\JetBrainsMono-Bold.ttf" />

@@ -36,7 +36,8 @@ public static class HighlightSyntax
     /// <summary>The rules of one definition, or none when the name is not one of them.</summary>
     public static List<HighlightRule> Rules(string? id) => id switch
     {
-        "standard" => Standard(),
+        // The client's own standard definition is "standard keywords + shell syntax": one preset, both parts.
+        "standard" => [.. Standard(), .. Shell()],
         "shell" => Shell(),
         "cisco" => Cisco(),
         "perl" => Perl(),

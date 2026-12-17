@@ -116,6 +116,24 @@ public class HighlightSyntaxTests
     }
 
     [Fact]
+    public void TheStandardDefinitionMarksTheShellsOwnWordsToo()
+    {
+        // The client's standard definition is the keywords and the shell syntax in one: "for" and "fi" are marked.
+        List<HighlightStyle> rules = HighlightRules.Compile(HighlightSyntax.Rules("standard"));
+        string line = "for f in *; do if [ -f $f ]; then echo $f; fi; done";
+
+        var marked = new HashSet<string>();
+        foreach (HighlightStyle rule in rules)
+            foreach ((int start, int length) in HighlightRules.Ranges(rule, line))
+                marked.Add(line.Substring(start, length));
+
+        Assert.Contains("for", marked);
+        Assert.Contains("if", marked);
+        Assert.Contains("fi", marked);
+        Assert.Contains("$f", marked);
+    }
+
+    [Fact]
     public void ARuleMarksItsGroupAndNotTheCharactersAroundIt()
     {
         // The characters a word is found between are there to find it, not to be colored with it.
@@ -147,5 +165,36 @@ public class HighlightSyntaxTests
         HighlightStyle rule = Assert.Single(HighlightRules.Compile([new HighlightRule { Pattern = "(http://x)", Color = 0x00FF00, Underline = true }]));
 
         Assert.True(rule.Underline);
+    }
+}
+
+public class TerminalFontTests
+{
+    [Fact]
+    public void TheFontTheTerminalStartsWithComesWithTheApp()
+    {
+        Elio.UI.Terminal.TerminalFonts fonts = Elio.UI.Terminal.TerminalFonts.For(1, 13, 0, 0, "DejaVu Sans Mono");
+
+        Assert.True(fonts.CellWidth > 0);
+        Assert.True(fonts.CellHeight > 0);
+    }
+
+    [Fact]
+    public void AFamilyTheComputerDoesNotHaveFallsBackToTheOneTheAppBrings()
+    {
+        Elio.UI.Terminal.TerminalFonts missing = Elio.UI.Terminal.TerminalFonts.For(1, 13, 0, 0, "No Such Font Family 12345");
+        Elio.UI.Terminal.TerminalFonts jetBrains = Elio.UI.Terminal.TerminalFonts.For(1, 13, 0, 0, "JetBrains Mono");
+
+        Assert.Equal(jetBrains.CellWidth, missing.CellWidth);
+        Assert.Equal(jetBrains.CellHeight, missing.CellHeight);
+    }
+
+    [Fact]
+    public void TheThinFontIsInTheListSettingsOffers()
+    {
+        IReadOnlyList<string> families = Elio.UI.Terminal.TerminalFonts.Monospaced();
+
+        Assert.Contains("DejaVu Sans Mono", families);
+        Assert.Contains("JetBrains Mono", families);
     }
 }

@@ -158,6 +158,7 @@ public static class AppServices
         Settings.FontSize,
         Settings.TerminalLineSpacing,
         Settings.TerminalLetterSpacing,
+        Settings.TerminalFont,
         Settings.Ligatures,
         TerminalTheme.Named(Settings.FollowSystemTheme && !SystemIsDark ? Settings.LightTheme : Settings.Theme),
         Settings.CopyOnSelect,

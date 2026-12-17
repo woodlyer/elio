@@ -8,16 +8,22 @@ internal sealed class TerminalFonts
 {
     private const int MaxCachedLigatures = 4096;
 
-    // Bundled so the terminal looks the same everywhere. System fonts also differ in how they
-    // render: Cascadia Mono, a variable font, comes out bold through Skia on Windows.
-    private const string Family = "JetBrains Mono";
-    private static readonly SKTypeface[] Typefaces = [Load("Regular"), Load("Bold"), Load("Italic"), Load("BoldItalic")];
+    // Two fonts come with the app, so a terminal looks the same everywhere: JetBrains Mono, which is wide and
+    // sturdy, and DejaVu Sans Mono, which is thin and narrow, as the font of the client this one follows is. Any
+    // font installed on the computer can be used as well; a family that cannot be found falls back to the first.
+    private const string JetBrains = "JetBrains Mono";
+    private const string DejaVu = "DejaVu Sans Mono";
 
-    private static readonly Dictionary<(double, double, double, double), TerminalFonts> Cache = [];
+    /// <summary>The fonts that come with the app, by the name settings use for them.</summary>
+    public static IReadOnlyList<string> Bundled { get; } = [JetBrains, DejaVu];
+
+    private static readonly Dictionary<string, SKTypeface[]> Loaded = [];
+    private static readonly Dictionary<(string, double, double, double, double), TerminalFonts> Cache = [];
 
     private readonly float _size;
     private readonly float _lineSpacing;
     private readonly float _letterSpacing;
+    private readonly string _family;
     private readonly SKFont[] _styles = new SKFont[4];
     private readonly Dictionary<ulong, (SKFont Font, ushort Glyph)> _glyphs = [];
     private readonly Dictionary<string, SKFont> _fallbacks = [];
@@ -37,23 +43,28 @@ internal sealed class TerminalFonts
 
     /// <param name="lineSpacing">Extra pixels between two lines, on top of what the font's own metrics ask for.</param>
     /// <param name="letterSpacing">Extra pixels after each character. Small values keep a grid of characters lined up;</param>
-    public static TerminalFonts For(double scale, double size, double lineSpacing = 0, double letterSpacing = 0)
+    /// <param name="family">The font's family name, from <see cref="Bundled"/> or from the computer. Null is the first of them.</param>
+    public static TerminalFonts For(double scale, double size, double lineSpacing = 0, double letterSpacing = 0, string? family = null)
     {
+        string name = string.IsNullOrWhiteSpace(family) ? JetBrains : family.Trim();
         lock (Cache)
         {
-            var key = (scale, size, lineSpacing, letterSpacing);
-            if (!Cache.TryGetValue(key, out TerminalFonts? fonts)) Cache[key] = fonts = new TerminalFonts(scale, (float)size, (float)lineSpacing, (float)letterSpacing);
+            var key = (name, scale, size, lineSpacing, letterSpacing);
+            if (!Cache.TryGetValue(key, out TerminalFonts? fonts)) Cache[key] = fonts = new TerminalFonts(scale, (float)size, (float)lineSpacing, (float)letterSpacing, name);
             return fonts;
         }
     }
 
-    private TerminalFonts(double scale, float size, float lineSpacing, float letterSpacing)
+    private TerminalFonts(double scale, float size, float lineSpacing, float letterSpacing, string family)
     {
         Scale = scale;
         _size = size;
         _lineSpacing = lineSpacing;
         _letterSpacing = letterSpacing;
-        for (int i = 0; i < _styles.Length; i++) _styles[i] = Configure(new SKFont(Typefaces[i], _size));
+        _family = family;
+
+        SKTypeface[] typefaces = TypefacesFor(family);
+        for (int i = 0; i < _styles.Length; i++) _styles[i] = Configure(new SKFont(typefaces[i], _size));
 
         // The grid is rounded to whole device pixels, otherwise neighbouring cells drift apart.
         SKFont regular = _styles[0];
@@ -68,10 +79,78 @@ internal sealed class TerminalFonts
         UnderlineOffset = Math.Max(metrics.UnderlinePosition ?? 2, 1);
     }
 
-    private static SKTypeface Load(string style)
+    // The four styles of one family: from the app's own files when it is one of the two it brings, and from the
+    // computer otherwise. A family the computer does not have is answered with the app's first font, so that a
+    // settings file written elsewhere still opens a terminal.
+    private static SKTypeface[] TypefacesFor(string family)
     {
-        using Stream stream = typeof(TerminalFonts).Assembly.GetManifestResourceStream($"Elio.UI.Fonts.JetBrainsMono-{style}.ttf")!;
+        lock (Loaded)
+        {
+            if (Loaded.TryGetValue(family, out SKTypeface[]? found)) return found;
+            Loaded[family] = found = Load(family);
+            return found;
+        }
+    }
+
+    private static SKTypeface[] Load(string family)
+    {
+        string? resource = family switch
+        {
+            JetBrains => "JetBrainsMono",
+            DejaVu => "DejaVuSansMono",
+            _ => null,
+        };
+
+        if (resource is not null) return [FromFile(resource, "Regular"), FromFile(resource, "Bold"), FromFile(resource, "Italic"), FromFile(resource, "BoldItalic")];
+
+        SKTypeface[] installed =
+        [
+            Installed(family, SKFontStyle.Normal),
+            Installed(family, SKFontStyle.Bold),
+            Installed(family, SKFontStyle.Italic),
+            Installed(family, SKFontStyle.BoldItalic),
+        ];
+
+        // A name nothing knows is answered with a default face, which is not the family that was asked for.
+        if (installed[0].FamilyName.Trim().Equals(family, StringComparison.OrdinalIgnoreCase)) return installed;
+
+        foreach (SKTypeface typeface in installed) typeface.Dispose();
+        return Load(JetBrains);
+    }
+
+    private static SKTypeface FromFile(string resource, string style)
+    {
+        using Stream stream = typeof(TerminalFonts).Assembly.GetManifestResourceStream($"Elio.UI.Fonts.{resource}-{style}.ttf")!;
         return SKTypeface.FromStream(stream);
+    }
+
+    private static SKTypeface Installed(string family, SKFontStyle style) =>
+        SKTypeface.FromFamilyName(family, style) ?? SKTypeface.Default;
+
+    /// <summary>
+    /// The families on this computer that would sit in a terminal's grid, which is any whose letters are all as
+    /// wide as one another, with the two the app brings in front.
+    /// </summary>
+    public static IReadOnlyList<string> Monospaced()
+    {
+        var families = new List<string>(Bundled);
+        var known = new HashSet<string>(Bundled, StringComparer.OrdinalIgnoreCase);
+
+        foreach (string family in SKFontManager.Default.FontFamilies.OrderBy(name => name, StringComparer.OrdinalIgnoreCase))
+        {
+            if (known.Contains(family)) continue;
+
+            using SKTypeface? typeface = SKTypeface.FromFamilyName(family);
+            if (typeface is null) continue;
+
+            using var font = new SKFont(typeface);
+            if (!font.MeasureText("M").Equals(font.MeasureText("i"))) continue;
+
+            known.Add(family);
+            families.Add(family);
+        }
+
+        return families;
     }
 
     private static SKFont Configure(SKFont font)
@@ -144,7 +223,7 @@ internal sealed class TerminalFonts
             _ => SKFontStyle.Normal,
         };
 
-        SKTypeface? typeface = SKFontManager.Default.MatchCharacter(Family, style, null, (int)codepoint);
+        SKTypeface? typeface = SKFontManager.Default.MatchCharacter(_family, style, null, (int)codepoint);
         if (typeface is null) return null;
 
         string name = $"{typeface.FamilyName}/{typeface.FontWeight}/{typeface.FontSlant}";

@@ -444,7 +444,14 @@ public sealed class AppSettings : IVersionedFile
 
     /// <summary>The language tag the interface is shown in. Null follows the operating system.</summary>
     public string? Language { get; set; }
-    public double FontSize { get; set; } = 14;
+    public double FontSize { get; set; } = 13;
+
+    /// <summary>
+    /// The terminal's font, by family name. Empty is the one the app brings first; a family the computer does not
+    /// have falls back to it too. The two that come with the app are <c>JetBrains Mono</c>, which is wide and sturdy,
+    /// and <c>DejaVu Sans Mono</c>, which is thin and narrow.
+    /// </summary>
+    public string TerminalFont { get; set; } = "DejaVu Sans Mono";
 
     /// <summary>
     /// Extra pixels of height each line in the terminal is given, on top of what the font itself asks for. A few

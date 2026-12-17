@@ -904,23 +904,37 @@ public sealed partial class DialogHost : Panel
         languageNames.AddRange(L.Languages.Select(l => l.Name));
         int currentLanguage = settings.Language is null ? 0 : 1 + Math.Max(0, L.Languages.ToList().FindIndex(l => l.Code == settings.Language));
         var language = new ComboBox { ItemsSource = languageNames, SelectedIndex = currentLanguage, HorizontalAlignment = HorizontalAlignment.Stretch, Tag = "language" };
-        // The three that decide how the terminal's text is laid out, each shown as it changes.
+        // What the text is drawn with, and the three numbers that decide how it is laid out. Each shows at once.
         Slider sizeSlider = new();
         Slider lineSlider = new();
         Slider letterSlider = new();
 
-        // The numbers as the sliders are moved, before anything is written to the file.
+        // The two fonts the app brings, then the monospaced ones this computer has.
+        var fontNames = Elio.UI.Terminal.TerminalFonts.Monospaced().ToList();
+        var font = new ComboBox
+        {
+            ItemsSource = fontNames,
+            SelectedIndex = Math.Max(0, fontNames.FindIndex(one => string.Equals(one, settings.TerminalFont, StringComparison.OrdinalIgnoreCase))),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Tag = "terminal-font",
+        };
+
+        // The numbers as they are moved, before anything is written to the file.
         void Preview()
         {
+            settings.TerminalFont = fontNames[Math.Max(0, font.SelectedIndex)];
             settings.FontSize = Math.Clamp(Math.Round(sizeSlider.Value, 1), 8, 32);
             settings.TerminalLineSpacing = Math.Round(lineSlider.Value, 1);
             settings.TerminalLetterSpacing = Math.Round(letterSlider.Value, 1);
             AppServices.PreviewSettings();
         }
 
+        font.SelectionChanged += (_, _) => Preview();
+
         Control sizeRow = Spinner(sizeSlider, L.T("Font size"), settings.FontSize, 8, 32, 1, "size", _ => Preview());
         Control lineRow = Spinner(lineSlider, L.T("Line spacing"), settings.TerminalLineSpacing, 0, 12, 0.5, "line-spacing", _ => Preview());
         Control letterRow = Spinner(letterSlider, L.T("Letter spacing"), settings.TerminalLetterSpacing, 0, 4, 0.5, "letter-spacing", _ => Preview());
+
         CheckBox ligatures = Check(L.T("Use font ligatures"), settings.Ligatures, "ligatures");
         CheckBox restore = Check(L.T("Restore tabs at startup"), settings.RestoreSessions, "restore");
         CheckBox copy = Check(L.T("Copy on select"), settings.CopyOnSelect, "copy");
@@ -1042,7 +1056,7 @@ public sealed partial class DialogHost : Panel
         };
         cancel.Click += (_, _) => result.TrySetResult(false);
 
-        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), sizeRow, lineRow, letterRow, light, simple, ligatures, restore, updates, copy, paste, filesBeside, remoteOnly, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Syntax highlighting"), syntax), Field(L.T("Text to highlight as well (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
+        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), Field(L.T("Terminal font"), font), sizeRow, lineRow, letterRow, light, simple, ligatures, restore, updates, copy, paste, filesBeside, remoteOnly, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Syntax highlighting"), syntax), Field(L.T("Text to highlight as well (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
     }
 
     /// <summary>
