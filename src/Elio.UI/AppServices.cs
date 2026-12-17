@@ -134,7 +134,20 @@ public static class AppServices
 
     public static Vault Vault { get; } = new();
 
-    public static AppSettings Settings { get; } = SettingsStore.Load();
+    public static AppSettings Settings { get; } = BroughtUpToDate(SettingsStore.Load());
+
+    /// <summary>
+    /// A settings file written before the file browser stopped opening itself keeps saying that it should, since that
+    /// was the default it was written with. That one answer is taken back; everything else the file says stands.
+    /// </summary>
+    private static AppSettings BroughtUpToDate(AppSettings settings)
+    {
+        if (settings.SchemaVersion >= 2) return settings;
+
+        settings.OpenFilesWithSsh = false;
+        settings.SchemaVersion = AppSettings.CurrentVersion;
+        return settings;
+    }
 
     public static event Action? SettingsChanged;
 

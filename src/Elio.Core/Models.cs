@@ -430,7 +430,10 @@ public sealed class KnownHostsFile : IVersionedFile
 
 public sealed class AppSettings : IVersionedFile
 {
-    public const int CurrentVersion = 1;
+    /// <summary>
+    /// 2 gave up opening a server's files beside it on its own: they open when they are asked for now.
+    /// </summary>
+    public const int CurrentVersion = 2;
 
     public int SchemaVersion { get; set; } = CurrentVersion;
     int IVersionedFile.SupportedVersion => CurrentVersion;
@@ -518,10 +521,10 @@ public sealed class AppSettings : IVersionedFile
     public bool RightClickPaste { get; set; }
 
     /// <summary>
-    /// Whether the files of a server open beside it as soon as it is connected, as a file browser on the side
-    /// does in other clients. Off leaves them one right-click away, on the pane's menu.
+    /// Whether the files of a server open beside it as soon as it is connected. Off, as it is at first, leaves them
+    /// a click away: the folder in the bar above the terminal, the pane's menu, or the shortcut.
     /// </summary>
-    public bool OpenFilesWithSsh { get; set; } = true;
+    public bool OpenFilesWithSsh { get; set; }
 
     /// <summary>
     /// Whether the files of a server are shown on their own, as a browser of the server, or beside this computer's

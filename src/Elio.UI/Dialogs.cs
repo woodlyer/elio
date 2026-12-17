@@ -938,7 +938,7 @@ public sealed partial class DialogHost : Panel
         CheckBox ligatures = Check(L.T("Use font ligatures"), settings.Ligatures, "ligatures");
         CheckBox restore = Check(L.T("Restore tabs at startup"), settings.RestoreSessions, "restore");
         CheckBox copy = Check(L.T("Copy on select"), settings.CopyOnSelect, "copy");
-        CheckBox filesBeside = Check(L.T("Open a server's files beside its terminal"), settings.OpenFilesWithSsh, "files-beside");
+        CheckBox filesBeside = Check(L.T("Open a server's files beside it as soon as it connects (they open when asked for otherwise)"), settings.OpenFilesWithSsh, "files-beside");
         CheckBox remoteOnly = Check(L.T("Show a server's files on their own, without this computer's"), settings.FilesRemoteOnly, "files-remote-only");
         CheckBox paste = Check(L.T("Paste with right click"), settings.RightClickPaste, "paste");
         CheckBox light = Check(L.T("Light interface (applies after a restart)"), settings.LightInterface, "light");

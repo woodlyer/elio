@@ -38,6 +38,7 @@
 | `Mouse chrome` Let the mouse put the sides away, and let the bar maximize | 标题栏加两个按钮（列表 / 文件面板）；双击标题栏最大化/还原 | `WorkspaceView.cs` |
 | `fa22935` Color output by the syntax definitions MobaXterm ships | 抄 MobaXterm 的语法着色：定义=有序正则+终端属性，只给第 1 组上色；内置 标准关键字/shell/Cisco/Perl/SQL | `HighlightSyntax.cs`、`HighlightRules.cs`、`TerminalRenderer.cs`、`Models.cs`、`Dialogs.cs`、`zh-Hans.json`、`tests` |
 | `b7f3a1c` Draw the text in a thinner font, and let any font be chosen | 默认改用 DejaVu Sans Mono（Vera 系，笔画更细）+ 字号 13；设置里可选任意等宽字体；标准语法定义加上 shell 词，`for/if/fi` 也着色 | `TerminalFonts.cs`、`Models.cs`、`Dialogs.cs`、`HighlightSyntax.cs`、`Fonts/*`、`NOTICE`、`tests` |
+| `c4d8e02` Leave a server's files closed until they are asked for | SFTP 面板不再自动弹出（设置版本 1→2 迁移掉旧默认值）；用标题栏的文件夹按钮/右键菜单/快捷键打开 | `Models.cs`、`AppServices.cs`、`Dialogs.cs`、`zh-Hans.json` |
 
 ### 提交 1：中文输入的根因
 
@@ -207,6 +208,13 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 - 设置 → **终端字体**：下拉里是「自带的两个（JetBrains Mono / DejaVu Sans Mono）+ 本机所有等宽字体」（等宽判定是拿 `M` 与 `i` 的宽度比出来的），选中即预览；字体名写在 `settings.json` 的 `TerminalFont`，找不到的字体会回落到 JetBrains Mono。
 - **`for` 没着色的原因**：MobaXterm 的默认语法定义（`SyntaxType=1`）在数据块里叫 `Custom: Standard keywords + Shell syntax`（@ `0x4a07ac`）——**标准关键字和 shell 语法是同一套**。我们之前把 `standard` 只映射成关键字那部分，所以 `for/if/fi` 没颜色。现在 `standard` = 关键字 + shell 词表，`for`、`if`、`fi`、`$f` 都会着色（有单测守着）。
 
+### 提交 12：SFTP 面板改成按需打开
+
+- `AppSettings.OpenFilesWithSsh` 默认 **false**：连上 SSH 服务器后**不再**自动在旁边弹出文件面板。
+- 需要时三种开法：标题栏右侧的**文件夹按钮**（只在 SSH 会话出现）、终端**右键菜单**「显示或隐藏服务器文件面板」、快捷键 `Ctrl+Shift+G`。
+- 老配置文件里这条是 `true`（那是我们上一版的默认值写进去的），所以给 `AppSettings` 做了版本迁移：`CurrentVersion 1 → 2`，读到版本 1 的文件时只把这一项改回 `false`，其余设置原样保留（`AppServices.BroughtUpToDate`）。用户自己勾上的会被下一次保存写回 `true`。
+- 设置里的开关仍然保留，文案改成「连上服务器就自动在旁边打开文件面板（不勾选则按需打开）」。
+
 ## 四、手工验收清单
 
 1. **中文输入**：打开本地 shell（`Ctrl+Shift+L`），输入法打中文 → 候选框出现在光标处而不是窗口左下角；
@@ -223,7 +231,7 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 7. **两侧收放**：`Ctrl+Shift+A` 收起左侧列表（终端铺满），再按回来；`Ctrl+Shift+G` 收起右侧文件面板，再按回来；重启后列表的显隐状态保持。
 7. **中文退格**：输入法里打 `nihao`，按 Backspace 只删拼音字母，终端里已有的字不动，**屏幕上不出现旧字闪回**；再按 Enter 上屏，只上屏一次。删已上屏的中文（终端里的字）时应当只有一次干净的重绘。
 8. **高亮**：`echo ERROR failure at 10.0.0.1 WARN deprecated INFO https://example.com done 12ms` 一行里，错误红/暗红底、WARN 琥珀、IP 紫、URL 蓝、`12ms` 灰；设置里点「添加常用规则」可给老配置补上。
-9. **SFTP**：双击一台 SSH 服务器 → 连上后右侧自动出现文件面板，**只有服务器目录**（没有本机那一栏）；上传/下载都还在，下载落到「下载」文件夹；在终端里 `cd /var/log` 回车（先执行过一次「Mark commands in this shell」）→ 面板跟到 `/var/log`。设置里关掉「只显示服务器的目录」可切回左右两栏复制模式。
+9. **SFTP**：双击一台 SSH 服务器 → 连上后**不会**自动出现文件面板；点标题栏右侧的文件夹按钮（或右键「显示或隐藏服务器文件面板」）才打开，打开后**只有服务器目录**（没有本机那一栏）；上传/下载都还在，下载落到「下载」文件夹；在终端里 `cd /var/log` 回车（先执行过一次「Mark commands in this shell」）→ 面板跟到 `/var/log`。设置里关掉「只显示服务器的目录」可切回左右两栏复制模式。
 10. **老行为**：滚动历史、选区复制、`vim`、`btop`、中文粘贴、SSH 密码自动填充都没变。
 
 ## 五、已知限制 / 坑

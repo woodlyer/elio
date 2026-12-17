@@ -356,7 +356,7 @@
   "Letter spacing": "字距",
   "Line spacing": "行距",
   "Add the common rules": "添加常用规则",
-  "Open a server's files beside its terminal": "连接服务器时在旁边打开文件面板",
+  "Open a server's files beside it as soon as it connects (they open when asked for otherwise)": "连上服务器就自动在旁边打开文件面板（不勾选则按需打开）",
   "Show a server's files on their own, without this computer's": "只显示服务器的目录，不显示本机目录",
   "Show or hide the server list": "显示或隐藏服务器列表",
   "Show or hide the server's files": "显示或隐藏服务器文件面板",
