@@ -160,6 +160,10 @@ internal sealed class TerminalFonts
 
     private static SKFont Configure(SKFont font)
     {
+        // Hinting is what keeps a stem on the pixel grid, and so what keeps the text sharp on a screen that is not
+        // a high-density one: it does nothing for a font that carries no instructions of its own, and a good deal
+        // for one that does. Greyscale smoothing, not subpixel: a subpixel renderer tints the edges of letters,
+        // which on a dark background reads as colour rather than as sharpness.
         font.Edging = SKFontEdging.Antialias;
         font.Hinting = SKFontHinting.Slight;
         font.Subpixel = true;

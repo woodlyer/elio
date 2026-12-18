@@ -31,7 +31,7 @@ public readonly record struct HighlightStyle(Regex Pattern, uint Foreground, uin
 /// <summary>How a terminal looks and reacts.</summary>
 public sealed record TerminalAppearance(double FontSize, double LineSpacing, double LetterSpacing, string Font, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<HighlightStyle> Highlights)
 {
-    public static TerminalAppearance Default { get; } = new(13, 0, 0, "JetBrains Mono Light", true, TerminalTheme.Default, false, false, []);
+    public static TerminalAppearance Default { get; } = new(13, 0, 0, "DejaVu Sans Mono", true, TerminalTheme.Default, false, false, []);
 }
 
 /// <summary>Opens a connection for a terminal of the given size.</summary>
@@ -1300,12 +1300,17 @@ public sealed class TerminalView : Control
         bool alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
         bool printable = e.KeySymbol is { Length: > 0 } symbol && !char.IsControl(symbol[0]);
 
+        // An input method turns a punctuation key into its own character: "，" for the comma, "。" for the period,
+        // and hands that character over as text. Sending the key as well is what put ",，" and ".。" on the line.
+        // Letters never did that, because a syllable being composed already keeps the keys to itself.
+        bool punctuation = printable && !char.IsLetterOrDigit(e.KeySymbol![0]);
+
         // Plain characters arrive through text input, which also covers IMEs and dead keys.
         // AltGr is reported as Ctrl+Alt on Windows and produces a normal character too.
         // A program that asked for every key as an escape code (Kitty keyboard flag 8) gets plain characters that way instead.
         bool everyKey = !ctrl && _session.KeyboardFlags.HasFlag(KittyKeyboardFlags.ReportAllKeys);
         bool known = KeyMap.TryGet(e.PhysicalKey, e.Key, out TerminalKey key);
-        if (printable && ctrl == alt && !everyKey)
+        if (printable && ctrl == alt && (!everyKey || punctuation))
         {
             // Its release is still reported, to a program that asked to hear of releases.
             if (known) _held.Add(key);

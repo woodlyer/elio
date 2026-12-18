@@ -142,9 +142,15 @@ public static class AppServices
     /// </summary>
     private static AppSettings BroughtUpToDate(AppSettings settings)
     {
-        if (settings.SchemaVersion >= 2) return settings;
+        if (settings.SchemaVersion >= AppSettings.CurrentVersion) return settings;
 
-        settings.OpenFilesWithSsh = false;
+        if (settings.SchemaVersion < 2) settings.OpenFilesWithSsh = false;
+
+        // The font the terminal started in until version 3 is not hinted, which on a screen of ordinary density
+        // leaves the letters soft. A file still saying that it wants it is taken to want the sharp one instead;
+        // the choice is one pick away in the settings, and the file says so once it is saved again.
+        if (settings.SchemaVersion < 3 && settings.TerminalFont == "JetBrains Mono Light") settings.TerminalFont = "DejaVu Sans Mono";
+
         settings.SchemaVersion = AppSettings.CurrentVersion;
         return settings;
     }

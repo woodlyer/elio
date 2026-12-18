@@ -432,8 +432,10 @@ public sealed class AppSettings : IVersionedFile
 {
     /// <summary>
     /// 2 gave up opening a server's files beside it on its own: they open when they are asked for now.
+    /// 3 changed the font the terminal starts in, to one that is hinted and so stays sharp on a screen that is
+    /// not a high-density one.
     /// </summary>
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     public int SchemaVersion { get; set; } = CurrentVersion;
     int IVersionedFile.SupportedVersion => CurrentVersion;
@@ -455,7 +457,7 @@ public sealed class AppSettings : IVersionedFile
     /// thinnest of which it starts with, and <c>DejaVu Sans Mono</c>, which is drawn from the same design as the
     /// font the client this one follows uses.
     /// </summary>
-    public string TerminalFont { get; set; } = "JetBrains Mono Light";
+    public string TerminalFont { get; set; } = "DejaVu Sans Mono";
 
     /// <summary>
     /// Extra pixels of height each line in the terminal is given, on top of what the font itself asks for. A few

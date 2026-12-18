@@ -203,9 +203,11 @@ public class TerminalFontTests
     }
 
     [Fact]
-    public void TheTerminalStartsInTheThinnestFont()
+    public void TheTerminalStartsInAFontThatIsHinted()
     {
-        Assert.Equal("JetBrains Mono Light", new AppSettings().TerminalFont);
+        // Hinting is what keeps a stem on the pixel grid, and so what keeps the text sharp on a screen that is not
+        // a high-density one. DejaVu Sans Mono carries those instructions; JetBrains Mono does not.
+        Assert.Equal("DejaVu Sans Mono", new AppSettings().TerminalFont);
         Assert.Contains(new AppSettings().TerminalFont, Elio.UI.Terminal.TerminalFonts.Bundled);
     }
 
