@@ -319,9 +319,12 @@ public sealed class TerminalPane : ContentPane
         IReadOnlyList<string> commands = View.SuggestionChoices;
         if (commands.Count == 0 || View.SuggestionAnchor is not Point anchor || View.TranslatePoint(anchor, Container) is not Point at)
         {
+            if (_choices.IsVisible) UiTrace.Note("suggestions: hidden");
             _choices.IsVisible = false;
             return;
         }
+
+        UiTrace.Note($"suggestions: {commands.Count} offered at {anchor.X:0},{anchor.Y:0}: {string.Join(" | ", commands)}");
 
         var rows = new StackPanel();
         for (int i = 0; i < commands.Count; i++)
@@ -432,11 +435,13 @@ public sealed class TerminalPane : ContentPane
         _action.IsVisible = actionText is not null;
         _secondary.Content = secondaryText;
         _secondary.IsVisible = secondaryText is not null;
+        UiTrace.Note($"status overlay: {_statusText.Text}");
         _status.IsVisible = true;
     }
 
     internal void SetBar(string text, bool warning)
     {
+        UiTrace.Note($"pane bar: {text}");
         _bar.Text = text;
         _bar.Foreground = warning ? ElioColors.Danger : ElioColors.TextMuted;
     }

@@ -741,6 +741,7 @@ public sealed class TerminalView : Control
             string? composing = string.IsNullOrEmpty(preeditText) ? null : preeditText;
             if (owner._composing == composing) return;
             owner._composing = composing;
+            UiTrace.Note(composing is null ? "ime: composition ended" : $"ime: composing \"{composing}\"");
 
             // Nothing on the terminal's own screen changes while a syllable is being composed: the input method
             // shows the letters in its own window, and the shell has not been told about them. Asking for a redraw
