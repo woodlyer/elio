@@ -452,6 +452,12 @@ public sealed class AppSettings : IVersionedFile
     public double FontSize { get; set; } = 13;
 
     /// <summary>
+    /// Whether the line under every terminal shows what it is connected to and how many columns and rows it has.
+    /// Off, so that a terminal is nothing but the terminal.
+    /// </summary>
+    public bool ShowPaneStatus { get; set; }
+
+    /// <summary>
     /// The terminal's font, by family name. Empty is the one the app brings first; a family the computer does not
     /// have falls back to it too. The ones that come with the app are <c>JetBrains Mono</c> in three weights, the
     /// thinnest of which it starts with, and <c>DejaVu Sans Mono</c>, which is drawn from the same design as the

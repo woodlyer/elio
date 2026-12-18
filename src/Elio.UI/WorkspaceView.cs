@@ -89,6 +89,8 @@ public sealed class TerminalPane : ContentPane
     private readonly Button _action = new() { Padding = new Thickness(14, 5), CornerRadius = new CornerRadius(ElioStyle.ControlRadius), HorizontalAlignment = HorizontalAlignment.Center, Background = ElioColors.Accent, Foreground = ElioColors.AccentText, Classes = { "primary" }, Tag = "pane-action" };
     private readonly Button _secondary = new() { Padding = new Thickness(14, 5), CornerRadius = new CornerRadius(ElioStyle.ControlRadius), HorizontalAlignment = HorizontalAlignment.Center, Tag = "pane-secondary" };
     private readonly TextBlock _statusText = new() { Foreground = ElioColors.Text, TextWrapping = TextWrapping.Wrap, MaxWidth = 420, LineHeight = 19, TextAlignment = TextAlignment.Center };
+    // The line under the terminal, kept so that hiding it in the settings takes effect at once.
+    private Border? _barHost;
     private readonly TextBlock _bar = new() { FontSize = ElioStyle.SmallFontSize, Foreground = ElioColors.TextMuted, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Tag = "pane-bar" };
     private readonly Border _status;
     private readonly TextBox _findBox = new() { Width = 200, MinHeight = 26, Padding = new Thickness(8, 3), FontSize = 12, CornerRadius = new CornerRadius(6), Tag = "find-box" };
@@ -213,8 +215,9 @@ public sealed class TerminalPane : ContentPane
         Container = new Grid { Children = { View, _dropHint, _choices, _find, _status } };
         View.SuggestionsChanged += ShowChoices;
         // The line under the terminal is the foot of the same card, set off from it by a hairline.
-        var bar = new Border { Background = ElioColors.Chrome, BorderBrush = ElioColors.Border, BorderThickness = new Thickness(0, 1, 0, 0), Height = BarHeight, Padding = new Thickness(10, 0), Child = _bar };
+        var bar = new Border { Background = ElioColors.Chrome, BorderBrush = ElioColors.Border, BorderThickness = new Thickness(0, 1, 0, 0), Height = BarHeight, Padding = new Thickness(10, 0), Child = _bar, IsVisible = AppServices.Settings.ShowPaneStatus };
         DockPanel.SetDock(bar, Dock.Bottom);
+        _barHost = bar;
         var layout = new DockPanel { Children = { bar } };
         if (AppServices.MobileLayout)
         {
@@ -436,6 +439,12 @@ public sealed class TerminalPane : ContentPane
     {
         _bar.Text = text;
         _bar.Foreground = warning ? ElioColors.Danger : ElioColors.TextMuted;
+    }
+
+    /// <summary>Shows or hides the line under the terminal, which says what it is connected to and its size.</summary>
+    internal void ShowStatusBar(bool show)
+    {
+        if (_barHost is not null) _barHost.IsVisible = show;
     }
 
     internal void HideStatus() => _status.IsVisible = false;
@@ -1034,6 +1043,7 @@ public sealed partial class WorkspaceView : UserControl
         foreach (TerminalPane pane in _tabs.SelectMany(t => t.Panes))
         {
             pane.View.Appearance = appearance;
+            pane.ShowStatusBar(AppServices.Settings.ShowPaneStatus);
             pane.MatchInset();
             pane.View.Suggestions = AppServices.Settings.SuggestCommands;
             pane.View.SyntaxColors = AppServices.Settings.HighlightCommands;

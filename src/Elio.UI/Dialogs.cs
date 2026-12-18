@@ -935,6 +935,7 @@ public sealed partial class DialogHost : Panel
         Control lineRow = Spinner(lineSlider, L.T("Line spacing"), settings.TerminalLineSpacing, 0, 12, 0.5, "line-spacing", _ => Preview());
         Control letterRow = Spinner(letterSlider, L.T("Letter spacing"), settings.TerminalLetterSpacing, 0, 4, 0.5, "letter-spacing", _ => Preview());
 
+        CheckBox paneStatus = Check(L.T("Show the line under the terminal: server and size"), settings.ShowPaneStatus, "pane-status");
         CheckBox ligatures = Check(L.T("Use font ligatures"), settings.Ligatures, "ligatures");
         CheckBox restore = Check(L.T("Restore tabs at startup"), settings.RestoreSessions, "restore");
         CheckBox copy = Check(L.T("Copy on select"), settings.CopyOnSelect, "copy");
@@ -1020,6 +1021,7 @@ public sealed partial class DialogHost : Panel
             settings.FontSize = Math.Clamp(Math.Round(sizeSlider.Value, 1), 8, 32);
             settings.TerminalLineSpacing = Math.Round(lineSlider.Value, 1);
             settings.TerminalLetterSpacing = Math.Round(letterSlider.Value, 1);
+            settings.ShowPaneStatus = paneStatus.IsChecked == true;
             settings.Ligatures = ligatures.IsChecked == true;
             settings.RestoreSessions = restore.IsChecked == true;
             settings.CopyOnSelect = copy.IsChecked == true;
@@ -1056,7 +1058,7 @@ public sealed partial class DialogHost : Panel
         };
         cancel.Click += (_, _) => result.TrySetResult(false);
 
-        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), Field(L.T("Terminal font"), font), sizeRow, lineRow, letterRow, light, simple, ligatures, restore, updates, copy, paste, filesBeside, remoteOnly, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Syntax highlighting"), syntax), Field(L.T("Text to highlight as well (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
+        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), Field(L.T("Terminal font"), font), sizeRow, lineRow, letterRow, paneStatus, light, simple, ligatures, restore, updates, copy, paste, filesBeside, remoteOnly, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Syntax highlighting"), syntax), Field(L.T("Text to highlight as well (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
     }
 
     /// <summary>

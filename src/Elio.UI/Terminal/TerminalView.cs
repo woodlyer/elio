@@ -1266,6 +1266,12 @@ public sealed class TerminalView : Control
         (e.Key == Key.V && (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift) || e.KeyModifiers == KeyModifiers.Meta))
         || (e.Key == Key.Insert && e.KeyModifiers == KeyModifiers.Shift);
 
+    // The keys an input method is most given to turning into a character of its own.
+    private static bool IsPunctuation(TerminalKey key) => key is
+        TerminalKey.Comma or TerminalKey.Period or TerminalKey.Semicolon or TerminalKey.Quote or TerminalKey.Backquote
+        or TerminalKey.Minus or TerminalKey.Equal or TerminalKey.BracketLeft or TerminalKey.BracketRight
+        or TerminalKey.Backslash or TerminalKey.Slash;
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -1299,17 +1305,19 @@ public sealed class TerminalView : Control
         bool ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         bool alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
         bool printable = e.KeySymbol is { Length: > 0 } symbol && !char.IsControl(symbol[0]);
+        bool known = KeyMap.TryGet(e.PhysicalKey, e.Key, out TerminalKey key);
 
         // An input method turns a punctuation key into its own character: "，" for the comma, "。" for the period,
         // and hands that character over as text. Sending the key as well is what put ",，" and ".。" on the line.
         // Letters never did that, because a syllable being composed already keeps the keys to itself.
-        bool punctuation = printable && !char.IsLetterOrDigit(e.KeySymbol![0]);
+        // The key is read as well as the character, since a key the system has given a symbol to by way of an input
+        // method comes with no symbol of its own.
+        bool punctuation = printable ? !char.IsLetterOrDigit(e.KeySymbol![0]) : known && IsPunctuation(key);
 
         // Plain characters arrive through text input, which also covers IMEs and dead keys.
         // AltGr is reported as Ctrl+Alt on Windows and produces a normal character too.
         // A program that asked for every key as an escape code (Kitty keyboard flag 8) gets plain characters that way instead.
         bool everyKey = !ctrl && _session.KeyboardFlags.HasFlag(KittyKeyboardFlags.ReportAllKeys);
-        bool known = KeyMap.TryGet(e.PhysicalKey, e.Key, out TerminalKey key);
         if (printable && ctrl == alt && (!everyKey || punctuation))
         {
             // Its release is still reported, to a program that asked to hear of releases.

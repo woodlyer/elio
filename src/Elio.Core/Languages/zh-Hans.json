@@ -362,6 +362,7 @@
   "Show or hide the server's files": "显示或隐藏服务器文件面板",
   "Syntax highlighting": "语法高亮",
   "Terminal font": "终端字体",
+  "Show the line under the terminal: server and size": "在终端下方显示一行：服务器与尺寸",
   "None": "无",
   "Standard keywords: OK, warning, error, information": "标准关键字：OK、警告、错误、提示",
   "Unix shell script": "Unix shell 脚本",
