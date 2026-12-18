@@ -101,6 +101,8 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
         bool shown = ShowsCursor(frame, typingAtPrompt);
         PaintInput(frame, input, shown);
 
+        if (UiTrace.Enabled) Trace(frame, session, rows: Math.Min(frame.Rows, _rows.Count));
+
         canvas.Save();
         canvas.ClipRect(new SKRect(0, 0, width, height));
 
@@ -141,6 +143,30 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
     /// itself, and a line cannot be edited without seeing where the cursor is. Full-screen programs, progress bars and
     /// pickers that hide it on purpose are not at a prompt, so they keep it hidden.
     /// </summary>
+    /// <summary>The screen as it is about to be drawn, as one number, so that a frame drawn with what was there
+    /// before it can be told apart from the ones around it.</summary>
+    private void Trace(TerminalFrame frame, TerminalSession session, int rows)
+    {
+        unchecked
+        {
+            ulong hash = 1469598103934665603;
+            int ink = 0;
+            for (int y = 0; y < rows; y++)
+            {
+                TerminalCell[] cells = _cells[y];
+                for (int x = 0; x < cells.Length; x++)
+                {
+                    uint codepoint = cells[x].Codepoint;
+                    if (codepoint is not (0 or ' ')) ink++;
+                    hash = (hash ^ codepoint) * 1099511628211;
+                }
+            }
+
+            ScrollPosition scroll = session.ScrollPosition;
+            UiTrace.Note($"draw {frame.Columns}x{frame.Rows} ink={ink} hash={hash:x16} alt={session.AlternateScreen} scroll={scroll.Offset}/{scroll.Total} cursor={frame.CursorX},{frame.CursorY}");
+        }
+    }
+
     internal static bool ShowsCursor(TerminalFrame frame, bool typingAtPrompt) =>
         frame.CursorInView && (frame.CursorVisible || typingAtPrompt);
 

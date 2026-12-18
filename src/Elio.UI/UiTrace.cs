@@ -16,6 +16,9 @@ internal static class UiTrace
 {
     private static readonly bool On = Environment.GetEnvironmentVariable("ELIO_TRACE_UI") == "1";
 
+    /// <summary>Whether anything is being written at all.</summary>
+    public static bool Enabled => On;
+
     private static readonly object Gate = new();
 
     private static string Path => System.IO.Path.Combine(ElioPaths.DataDirectory, "ui-trace.log");
