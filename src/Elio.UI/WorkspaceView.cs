@@ -780,6 +780,20 @@ public sealed partial class WorkspaceView : UserControl
         _filesToggle.IsVisible = false;
         _filesToggle.Click += (_, _) => _ = ToggleFilesBesideAsync();
 
+        Button newTabButton = ElioStyle.IconButton(ElioStyle.Icon(ElioStyle.IconPlus, ElioColors.TextMuted, 13, 1.8), L.T("New tab"), 26);
+        newTabButton.Tag = "new-tab-button";
+        newTabButton.Focusable = false;
+        newTabButton.VerticalAlignment = VerticalAlignment.Center;
+        newTabButton.Click += (_, _) => RunCommand?.Invoke("new-tab");
+
+        var tabRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { _tabTrack, newTabButton },
+        };
+
         var bar = new DockPanel();
         if (!AppServices.MobileLayout)
         {
@@ -788,13 +802,13 @@ public sealed partial class WorkspaceView : UserControl
             bar.Children.Add(_sidebarToggle);
             bar.Children.Add(_filesToggle);
         }
-        bar.Children.Add(_tabTrack);
+        bar.Children.Add(tabRow);
 
         var titleBar = new Border
         {
             Background = ElioColors.Window,
-            Height = AppServices.MobileLayout ? TabHeight + 8 : 38,
-            Padding = new Thickness(AppServices.MobileLayout ? 46 : 6, 0, OperatingSystem.IsWindows() && !AppServices.MobileLayout ? CaptionButtonsWidth : 6, 0),
+            Height = AppServices.MobileLayout ? TabHeight + 8 : 34,
+            Padding = new Thickness(AppServices.MobileLayout ? 46 : 6, 0, 6, 0),
             Child = bar,
         };
 
@@ -1438,6 +1452,38 @@ public sealed partial class WorkspaceView : UserControl
 
     /// <summary>The server the current pane belongs to, if a pane is open.</summary>
     public HostEntry? ActiveHost => _current?.Active.Host;
+
+    /// <summary>Raised when the active tab or pane switches to a different server (or when no tab is open).</summary>
+    public event Action<HostEntry?>? ActiveHostChanged;
+
+    /// <summary>Raised when an SSH terminal reports a new remote working directory (OSC 7).</summary>
+    public event Action<HostEntry, string>? RemoteDirectoryChanged;
+
+    private Guid? _lastNotifiedHostId;
+
+    private void NotifyActiveHost()
+    {
+        HostEntry? active = ActiveHost;
+        Guid? id = active?.Id;
+        if (id == _lastNotifiedHostId) return;
+        _lastNotifiedHostId = id;
+        ActiveHostChanged?.Invoke(active);
+    }
+
+    /// <summary>Creates a remote-only SFTP browser for the left sidebar, reusing this workspace's SSH connection settings.</summary>
+    public async Task<FilesView?> CreateSidebarFilesAsync(HostEntry host, bool interactive = true)
+    {
+        if (host.Kind != HostKind.Ssh) return null;
+        if (interactive && !await EnsureSecretsAsync(host)) return null;
+
+        FilesView? view = null;
+        void Report(string text, Uri? url) => Dispatcher.UIThread.Post(() => view?.Remote.ShowNotice(text));
+
+        var server = new FileServer(host.Name, cancellation => ConnectFilesAsync(host, Report, cancellation), (command, cancellation) => RunFilesCommandAsync(host, Report, command, cancellation), host.Id.ToString("N"));
+        view = new FilesView(server, null, _dialogs, remoteOnly: true);
+        _ = view.StartAsync(interactive || MissingSecrets(host).Count == 0, false, null);
+        return view;
+    }
 
     /// <summary>Puts a server's files on the left of a file pane, where this computer's were, keeping the right side where it is.</summary>
     private async Task ShowServerOnLeftAsync(FilesPane pane, HostEntry other)
@@ -2220,8 +2266,10 @@ public sealed partial class WorkspaceView : UserControl
     /// </summary>
     private void FollowRemoteDirectory(TerminalPane pane, string reported)
     {
-        if (!AppServices.Settings.OpenFilesWithSsh) return;
         if (ReportedDirectory.ToRemotePath(reported) is not string path) return;
+        RemoteDirectoryChanged?.Invoke(pane.Host, path);
+
+        if (!AppServices.Settings.OpenFilesWithSsh) return;
         if (pane.Tab is not WorkspaceTab tab) return;
 
         foreach (ContentPane other in tab.AllPanes)
@@ -2685,6 +2733,7 @@ public sealed partial class WorkspaceView : UserControl
         }
 
         UpdateChrome();
+        NotifyActiveHost();
         RebuildTabStrip();
     }
 
@@ -2703,6 +2752,7 @@ public sealed partial class WorkspaceView : UserControl
         if (tab != _current) return;
 
         UpdateChrome();
+        NotifyActiveHost();
         _broadcastBar.IsVisible = tab.Broadcast;
         int receiving = tab.Panes.Count(p => !p.LeftOutOfBroadcast);
         _broadcastText.Text = L.T("Broadcast is on: what you type goes to {0} panes at once.", receiving);

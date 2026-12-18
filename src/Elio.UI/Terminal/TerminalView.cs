@@ -96,6 +96,11 @@ public sealed class TerminalView : Control
     // Where the cursor was at the last draw. Only the render thread uses them.
     private int _drawnCursorX = -1;
     private int _drawnCursorY = -1;
+    private bool _drawnCaretInView;
+
+    // UI-thread copy of the cursor cell for IME candidate window placement.
+    private int _imeCursorX = -1;
+    private int _imeCursorY = -1;
     private bool _caretInView;
 
     // The client the input method composes into. Kept whatever the platform, see the constructor.
@@ -763,7 +768,7 @@ public sealed class TerminalView : Control
             {
                 TerminalFonts? fonts = owner._renderer?.Fonts;
                 if (fonts is null || !owner._caretInView) return new(0, Math.Max(0, owner.Bounds.Height - 1), 1, 1);
-                return new Rect(owner._drawnCursorX * fonts.CellWidth, owner._drawnCursorY * fonts.CellHeight, fonts.CellWidth, fonts.CellHeight);
+                return new Rect(owner._imeCursorX * fonts.CellWidth, owner._imeCursorY * fonts.CellHeight, fonts.CellWidth, fonts.CellHeight);
             }
         }
 
@@ -813,13 +818,22 @@ public sealed class TerminalView : Control
 
             // A cursor that has just moved starts its blink over, lit, so the eye can follow it. The server moves it
             // some time after the key that asked for it, by however long the way there and back takes.
-            if (frame.CursorX != owner._drawnCursorX || frame.CursorY != owner._drawnCursorY)
+            bool moved = frame.CursorX != owner._drawnCursorX || frame.CursorY != owner._drawnCursorY;
+            if (moved || frame.CursorInView != owner._drawnCaretInView)
             {
                 owner._drawnCursorX = frame.CursorX;
                 owner._drawnCursorY = frame.CursorY;
-                owner._caretInView = frame.CursorInView;
-                owner._ime?.CaretMoved();
-                if (frame.CursorBlinking) Dispatcher.UIThread.Post(owner.RestartBlink);
+                owner._drawnCaretInView = frame.CursorInView;
+                int cx = frame.CursorX, cy = frame.CursorY;
+                bool inView = frame.CursorInView, restart = moved && frame.CursorBlinking;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    owner._imeCursorX = cx;
+                    owner._imeCursorY = cy;
+                    owner._caretInView = inView;
+                    owner._ime?.CaretMoved();
+                    if (restart) owner.RestartBlink();
+                });
             }
 
             if (renderer.NextAnimation is TimeSpan wait) owner.ScheduleAnimationFrame(wait);
@@ -1277,10 +1291,11 @@ public sealed class TerminalView : Control
     {
         base.OnKeyDown(e);
 
-        // While an input method is composing, the keys are its own. Backspace takes a letter off the pinyin it is
-        // building, and Enter turns what is there into a character. Sending them on to the shell as well is what
-        // made Backspace delete a character that was already there, and Enter run half a line.
-        if (_composing is not null)
+        // While an input method is composing, or when Windows reports Key.ImeProcessed (VK_PROCESSKEY) for a key
+        // the input method intercepted (e.g. Chinese punctuation "," -> "，", "." -> "。", or Shift+digit "！"/"（"),
+        // the key belongs to the IME and its output arrives via OnTextInput. Forwarding it here as a raw key is
+        // what sent ",，" and ".。" (and deleted characters on Backspace during composition).
+        if (_composing is not null || e.Key == Key.ImeProcessed)
         {
             e.Handled = true;
             return;
@@ -1319,7 +1334,7 @@ public sealed class TerminalView : Control
         // AltGr is reported as Ctrl+Alt on Windows and produces a normal character too.
         // A program that asked for every key as an escape code (Kitty keyboard flag 8) gets plain characters that way instead.
         bool everyKey = !ctrl && _session.KeyboardFlags.HasFlag(KittyKeyboardFlags.ReportAllKeys);
-        if (printable && ctrl == alt && (!everyKey || punctuation))
+        if ((printable || punctuation) && ctrl == alt && (!everyKey || punctuation))
         {
             // Its release is still reported, to a program that asked to hear of releases.
             if (known) _held.Add(key);

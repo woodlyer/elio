@@ -5,14 +5,39 @@ using Avalonia.Layout;
 using Avalonia.VisualTree;
 using Avalonia.Threading;
 using Elio.Core;
+using Elio.UI.Files;
 
 namespace Elio.UI;
 
 public partial class MainView : UserControl
 {
+    private const double TitleBarHeight = 32;
+    private const double MenuBarHeight = 28;
+    private const double CaptionButtonsWidth = 140;
+    private const double RailWidth = 38;
     private const double SidebarWidth = 250;
+    private const double SftpSidebarWidth = 300;
     private const double PhoneDrawerWidth = 300;
     private const double DefaultFontSize = 14;
+
+    private enum SidebarMode { Servers, Sftp }
+
+    private SidebarMode _sidebarMode = SidebarMode.Servers;
+    private readonly Dictionary<Guid, FilesView> _sidebarFiles = [];
+    private Guid? _sidebarFilesHostId;
+    private Grid? _wide;
+    private TextBlock? _windowTitle;
+    private TextBox? _quickConnect;
+    private Border? _quickConnectBar;
+    private Panel? _sidebarContainer;
+    private Grid? _sidebarSftpPanel;
+    private TextBlock? _sidebarSftpTitle;
+    private ContentControl? _sidebarSftpBody;
+    private GridSplitter? _sidebarSplitter;
+    private Button? _railServers;
+    private Button? _railSftp;
+    private Border? _railServersMark;
+    private Border? _railSftpMark;
 
     public DialogHost Dialogs { get; } = new();
 
@@ -31,6 +56,17 @@ public partial class MainView : UserControl
         StartPlugins();
         HostList = new HostListView(Dialogs);
         Workspace.FindHost = HostList.Find;
+        Workspace.ActiveHostChanged += host =>
+        {
+            UpdateWindowTitle(host);
+            if (_sidebarMode == SidebarMode.Sftp && AppServices.Settings.SidebarVisible)
+                _ = ShowSidebarSftpForAsync(host, interactive: false);
+        };
+        Workspace.RemoteDirectoryChanged += (host, path) =>
+        {
+            if (_sidebarFiles.TryGetValue(host.Id, out FilesView? files) && files.Remote.CurrentPath != path)
+                _ = files.Remote.NavigateAsync(path);
+        };
 
         // Not on a phone, where giving the terminal the keyboard brings the on-screen one up.
         if (!AppServices.MobileLayout) Dialogs.KeyboardHome = Workspace.FocusActive;
@@ -89,22 +125,462 @@ public partial class MainView : UserControl
 
     private Grid WideLayout()
     {
-        var layout = new Grid { ColumnDefinitions = Sides(AppServices.Settings.SidebarVisible) };
-        Grid.SetColumn(Workspace, 1);
-        layout.Children.Add(HostList);
-        layout.Children.Add(Workspace);
-        _wide = layout;
-        HostList.IsVisible = AppServices.Settings.SidebarVisible;
-        return layout;
+        bool open = AppServices.Settings.SidebarVisible;
+
+        Control titleBar = BuildTitleBar();
+        Control menuBar = BuildMenuBar();
+
+        _quickConnect = new TextBox
+        {
+            PlaceholderText = L.T("Quick connect..."),
+            FontSize = 12,
+            MinHeight = 26,
+            Height = 26,
+            Padding = new Thickness(8, 3, 8, 3),
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Tag = "quick-connect",
+        };
+        _quickConnect.KeyDown += (_, e) =>
+        {
+            if (e.Key != Avalonia.Input.Key.Enter) return;
+            e.Handled = true;
+            SubmitQuickConnect();
+        };
+        _quickConnectBar = new Border
+        {
+            Height = 34,
+            Padding = new Thickness(6, 4, 6, 4),
+            Background = ElioColors.Chrome,
+            BorderBrush = ElioColors.Border,
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            IsVisible = open,
+            Child = _quickConnect,
+        };
+
+        (Control railBtnServers, Border markServers, Button btnServers) = MakeRailButton(ElioStyle.IconDevices, L.T("Servers"), "rail-servers", () => SelectSidebar(SidebarMode.Servers));
+        (Control railBtnSftp, Border markSftp, Button btnSftp) = MakeRailButton(ElioStyle.IconSubfolders, L.T("SFTP files"), "rail-sftp", () => SelectSidebar(SidebarMode.Sftp));
+        _railServers = btnServers;
+        _railSftp = btnSftp;
+        _railServersMark = markServers;
+        _railSftpMark = markSftp;
+
+        var rail = new Border
+        {
+            Background = ElioColors.Chrome,
+            BorderBrush = ElioColors.Border,
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Padding = new Thickness(0, 8, 0, 8),
+            Child = new StackPanel
+            {
+                Spacing = 6,
+                Children = { railBtnServers, railBtnSftp },
+            },
+        };
+
+        _sidebarSftpTitle = new TextBlock
+        {
+            Text = L.T("SFTP files"),
+            FontSize = 12,
+            FontWeight = Avalonia.Media.FontWeight.SemiBold,
+            Foreground = ElioColors.TextMuted,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+        };
+        var sftpHeader = new Border
+        {
+            Height = 32,
+            Padding = new Thickness(12, 0, 8, 0),
+            BorderBrush = ElioColors.Border,
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Background = ElioColors.Chrome,
+            Child = _sidebarSftpTitle,
+        };
+        _sidebarSftpBody = new ContentControl { Content = SftpPlaceholder() };
+        _sidebarSftpPanel = new Grid
+        {
+            RowDefinitions = new RowDefinitions("Auto,*"),
+            IsVisible = false,
+            Background = ElioColors.Window,
+        };
+        Grid.SetRow(sftpHeader, 0);
+        Grid.SetRow(_sidebarSftpBody, 1);
+        _sidebarSftpPanel.Children.Add(sftpHeader);
+        _sidebarSftpPanel.Children.Add(_sidebarSftpBody);
+
+        _sidebarContainer = new Panel
+        {
+            IsVisible = open,
+            Children = { HostList, _sidebarSftpPanel },
+        };
+
+        _sidebarSplitter = new GridSplitter
+        {
+            Background = ElioColors.Border,
+            ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+            IsVisible = open,
+        };
+
+        // Main body: Col 0 = rail, Col 1 = sidebar, Col 2 = splitter, Col 3 = workspace.
+        // Row 0 of Col 0+1 holds Quick connect (aligned with the 34px tab bar on the right).
+        var body = new Grid
+        {
+            ColumnDefinitions = Sides(open, _sidebarMode),
+            RowDefinitions = new RowDefinitions("Auto,*"),
+        };
+        Grid.SetRow(_quickConnectBar, 0);
+        Grid.SetColumn(_quickConnectBar, 0);
+        Grid.SetColumnSpan(_quickConnectBar, 2);
+
+        Grid.SetRow(rail, 1);
+        Grid.SetColumn(rail, 0);
+
+        Grid.SetRow(_sidebarContainer, 1);
+        Grid.SetColumn(_sidebarContainer, 1);
+
+        Grid.SetRow(_sidebarSplitter, 0);
+        Grid.SetRowSpan(_sidebarSplitter, 2);
+        Grid.SetColumn(_sidebarSplitter, 2);
+
+        Grid.SetRow(Workspace, 0);
+        Grid.SetRowSpan(Workspace, 2);
+        Grid.SetColumn(Workspace, 3);
+
+        body.Children.Add(_quickConnectBar);
+        body.Children.Add(rail);
+        body.Children.Add(_sidebarContainer);
+        body.Children.Add(_sidebarSplitter);
+        body.Children.Add(Workspace);
+        _wide = body;
+        UpdateRailChrome();
+
+        var outer = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
+        Grid.SetRow(titleBar, 0);
+        Grid.SetRow(menuBar, 1);
+        Grid.SetRow(body, 2);
+        outer.Children.Add(titleBar);
+        outer.Children.Add(menuBar);
+        outer.Children.Add(body);
+        return outer;
     }
 
-    // The columns of a wide window: the server list, and the terminal taking whatever is left over.
-    private static ColumnDefinitions Sides(bool sidebar) => new(sidebar ? $"{SidebarWidth},*" : "0,*");
+    private Control BuildTitleBar()
+    {
+        _windowTitle = new TextBlock
+        {
+            Text = "Elio",
+            FontSize = 12.5,
+            FontWeight = Avalonia.Media.FontWeight.Medium,
+            Foreground = ElioColors.Text,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+        };
 
-    private Grid? _wide;
+        var left = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children = { ElioStyle.Icon(ElioStyle.IconTerminal, ElioColors.Accent, 14, 1.8), _windowTitle },
+        };
+
+        var bar = new Border
+        {
+            Height = TitleBarHeight,
+            Background = ElioColors.Chrome,
+            BorderBrush = ElioColors.Border,
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(12, 0, OperatingSystem.IsWindows() ? CaptionButtonsWidth : 12, 0),
+            Child = left,
+        };
+
+        bar.PointerPressed += (_, e) =>
+        {
+            if (TopLevel.GetTopLevel(this) is not Window window) return;
+
+            if (e.ClickCount == 2)
+            {
+                window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                e.Handled = true;
+                return;
+            }
+
+            if (e.ClickCount == 1) window.BeginMoveDrag(e);
+        };
+
+        return bar;
+    }
+
+    private void UpdateWindowTitle(HostEntry? host)
+    {
+        string title = host is null ? "Elio" : $"{host.Name} - Elio";
+        if (_windowTitle is not null) _windowTitle.Text = title;
+        if (TopLevel.GetTopLevel(this) is Window window) window.Title = title;
+    }
+
+    private Control BuildMenuBar()
+    {
+        MenuItem Item(string text, Action action)
+        {
+            var item = new MenuItem { Header = text };
+            item.Click += (_, _) => action();
+            return item;
+        }
+
+        MenuItem Top(string text, params object[] children)
+        {
+            var item = new MenuItem { Header = text, FontSize = 12.5, Padding = new Thickness(9, 3) };
+            foreach (object child in children) item.Items.Add(child);
+            return item;
+        }
+
+        var menu = new Menu
+        {
+            Background = ElioColors.Transparent,
+            VerticalAlignment = VerticalAlignment.Center,
+            Items =
+            {
+                Top(L.T("Terminal"),
+                    Item(L.T("New tab"), () => Run("new-tab")),
+                    Item(L.T("Local shell"), () => Run("local-shell")),
+                    Item(L.T("Reopen closed tab"), Workspace.ReopenClosedTab),
+                    new Separator(),
+                    Item(L.T("Split horizontally"), () => Workspace.SplitActive(Orientation.Horizontal)),
+                    Item(L.T("Split vertically"), () => Workspace.SplitActive(Orientation.Vertical)),
+                    new Separator(),
+                    Item(L.T("Find"), Workspace.FindInActive),
+                    Item(L.T("Clear screen"), Workspace.ClearActive),
+                    Item(L.T("Turn broadcast input on / off"), Workspace.ToggleBroadcast),
+                    new Separator(),
+                    Item(L.T("Close pane"), () => _ = Workspace.CloseActivePaneAsync()),
+                    Item(L.T("Quit"), () => (TopLevel.GetTopLevel(this) as Window)?.Close())),
+                Top(L.T("Sessions"),
+                    Item(L.T("Add server"), () => Run("add-server")),
+                    Item(L.T("Quick connect..."), FocusQuickConnect),
+                    new Separator(),
+                    Item(L.T("Import OpenSSH config"), () => Run("import-ssh")),
+                    Item(L.T("SFTP files"), () => SelectSidebar(SidebarMode.Sftp))),
+                Top(L.T("View"),
+                    Item(L.T("Show or hide the server list"), ToggleSidebar),
+                    Item(L.T("Servers"), () => SelectSidebar(SidebarMode.Servers)),
+                    Item(L.T("SFTP files"), () => SelectSidebar(SidebarMode.Sftp)),
+                    new Separator(),
+                    Item(L.T("Larger text"), () => Run("font-larger")),
+                    Item(L.T("Smaller text"), () => Run("font-smaller")),
+                    Item(L.T("Reset text size"), () => Run("font-reset"))),
+                Top(L.T("Tools"),
+                    Item(L.T("Keychain"), () => Run("keychain")),
+                    Item(L.T("Command palette"), () => Run("palette")),
+                    Item(L.T("Keyboard shortcuts"), () => Run("shortcuts"))),
+                Top(L.T("Settings"),
+                    Item(L.T("Preferences"), () => Run("settings"))),
+                Top(L.T("Help"),
+                    Item(L.T("Keyboard shortcuts"), () => Run("shortcuts")),
+                    Item(L.T("About Elio"), () => _ = ShowAboutAsync())),
+            },
+        };
+
+        return new Border
+        {
+            Height = MenuBarHeight,
+            Background = ElioColors.Chrome,
+            BorderBrush = ElioColors.Border,
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(4, 0),
+            Child = menu,
+        };
+    }
+
+    private void FocusQuickConnect()
+    {
+        if (_wide is null || _quickConnect is null) return;
+        if (!AppServices.Settings.SidebarVisible)
+        {
+            AppServices.Settings.SidebarVisible = true;
+            ApplySidebarVisibility();
+            AppServices.SaveSettings();
+        }
+        _quickConnect.Focus();
+        _quickConnect.SelectAll();
+    }
+
+    private void SubmitQuickConnect()
+    {
+        if (_quickConnect is null) return;
+        string raw = _quickConnect.Text?.Trim() ?? string.Empty;
+        if (raw.Length == 0) return;
+
+        // Match an existing saved server by name or address first.
+        HostEntry? saved = HostList.Hosts.FirstOrDefault(h =>
+            h.Name.Equals(raw, StringComparison.OrdinalIgnoreCase)
+            || h.Address.Equals(raw, StringComparison.OrdinalIgnoreCase));
+        if (saved is not null)
+        {
+            _quickConnect.Text = string.Empty;
+            _ = Workspace.OpenAsync(saved);
+            return;
+        }
+
+        // Parse [ssh://][user@]host[:port]
+        string spec = raw.StartsWith("ssh://", StringComparison.OrdinalIgnoreCase) ? raw[6..] : raw;
+        string user = Environment.UserName;
+        int at = spec.IndexOf('@');
+        if (at > 0)
+        {
+            user = spec[..at].Trim();
+            spec = spec[(at + 1)..];
+        }
+        if (string.IsNullOrWhiteSpace(user)) user = "root";
+
+        int port = 22;
+        string host = spec;
+        int colon = spec.LastIndexOf(':');
+        if (colon > 0 && int.TryParse(spec[(colon + 1)..], out int parsedPort) && parsedPort is >= 1 and <= 65535)
+        {
+            host = spec[..colon];
+            port = parsedPort;
+        }
+        host = host.Trim();
+        if (host.Length == 0) return;
+
+        var entry = new HostEntry
+        {
+            Kind = HostKind.Ssh,
+            Name = host,
+            Address = host,
+            Port = port,
+            User = user,
+        };
+        _quickConnect.Text = string.Empty;
+        _ = Workspace.OpenAsync(entry);
+    }
+
+    private Task ShowAboutAsync()
+    {
+        string version = UpdateCheck.Running is { } v ? v.ToString(3) : "1.0";
+        return Dialogs.ShowMessageAsync(L.T("About Elio"), $"Elio {version}\nSSH / SFTP / Telnet / Serial / Local terminal");
+    }
+
+    private static (Control Container, Border Indicator, Button Button) MakeRailButton(string iconPath, string tip, string tag, Action click)
+    {
+        var indicator = new Border
+        {
+            Width = 3,
+            Height = 18,
+            CornerRadius = new CornerRadius(1.5),
+            Background = ElioColors.Accent,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsVisible = false,
+        };
+        Button button = ElioStyle.IconButton(ElioStyle.Icon(iconPath, ElioColors.Text, 17, 1.6), tip, 30);
+        button.HorizontalAlignment = HorizontalAlignment.Center;
+        button.Tag = tag;
+        button.Click += (_, _) => click();
+        var host = new Grid { Height = 34, Children = { indicator, button } };
+        return (host, indicator, button);
+    }
+
+    private static Control SftpPlaceholder() => new TextBlock
+    {
+        Text = L.T("Connect to an SSH server to browse its files here."),
+        Foreground = ElioColors.TextMuted,
+        FontSize = 12.5,
+        TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        TextAlignment = Avalonia.Media.TextAlignment.Center,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+        Margin = new Thickness(18),
+    };
+
+    // The columns of a wide window: far-left icon rail, switchable sidebar (servers or SFTP), splitter, and workspace.
+    private static ColumnDefinitions Sides(bool sidebar, SidebarMode mode)
+    {
+        double width = mode == SidebarMode.Sftp ? SftpSidebarWidth : SidebarWidth;
+        return new ColumnDefinitions(sidebar ? $"{RailWidth},{width},1,*" : $"{RailWidth},0,0,*");
+    }
+
+    private void SelectSidebar(SidebarMode mode)
+    {
+        if (_wide is null) return;
+
+        bool wasOpen = AppServices.Settings.SidebarVisible;
+        if (wasOpen && _sidebarMode == mode)
+        {
+            ToggleSidebar();
+            return;
+        }
+
+        _sidebarMode = mode;
+        AppServices.Settings.SidebarVisible = true;
+        ApplySidebarVisibility();
+        AppServices.SaveSettings();
+
+        if (mode == SidebarMode.Sftp)
+            _ = ShowSidebarSftpForAsync(Workspace.ActiveHost, interactive: true);
+        else
+            Workspace.FocusActive();
+    }
+
+    private void ApplySidebarVisibility()
+    {
+        if (_wide is null || _sidebarContainer is null || _sidebarSftpPanel is null || _sidebarSplitter is null) return;
+
+        bool show = AppServices.Settings.SidebarVisible;
+        if (_quickConnectBar is not null) _quickConnectBar.IsVisible = show;
+        _sidebarContainer.IsVisible = show;
+        _sidebarSplitter.IsVisible = show;
+        HostList.IsVisible = show && _sidebarMode == SidebarMode.Servers;
+        _sidebarSftpPanel.IsVisible = show && _sidebarMode == SidebarMode.Sftp;
+        _wide.ColumnDefinitions = Sides(show, _sidebarMode);
+        UpdateRailChrome();
+    }
+
+    private void UpdateRailChrome()
+    {
+        bool show = AppServices.Settings.SidebarVisible;
+        bool onServers = show && _sidebarMode == SidebarMode.Servers;
+        bool onSftp = show && _sidebarMode == SidebarMode.Sftp;
+
+        if (_railServersMark is not null) _railServersMark.IsVisible = onServers;
+        if (_railSftpMark is not null) _railSftpMark.IsVisible = onSftp;
+        if (_railServers is not null) _railServers.Background = onServers ? ElioColors.Selection : ElioColors.Transparent;
+        if (_railSftp is not null) _railSftp.Background = onSftp ? ElioColors.Selection : ElioColors.Transparent;
+    }
+
+    private async Task ShowSidebarSftpForAsync(HostEntry? host, bool interactive)
+    {
+        if (_sidebarSftpTitle is null || _sidebarSftpBody is null) return;
+
+        if (host is null || host.Kind != HostKind.Ssh)
+        {
+            _sidebarFilesHostId = null;
+            _sidebarSftpTitle.Text = L.T("SFTP files");
+            _sidebarSftpBody.Content = SftpPlaceholder();
+            return;
+        }
+
+        _sidebarSftpTitle.Text = $"SFTP · {host.Name}";
+        if (_sidebarFiles.TryGetValue(host.Id, out FilesView? existing))
+        {
+            _sidebarFilesHostId = host.Id;
+            _sidebarSftpBody.Content = existing;
+            return;
+        }
+
+        _sidebarFilesHostId = host.Id;
+        FilesView? created = await Workspace.CreateSidebarFilesAsync(host, interactive);
+        if (created is null)
+        {
+            if (_sidebarFilesHostId == host.Id) _sidebarSftpBody.Content = SftpPlaceholder();
+            return;
+        }
+
+        _sidebarFiles[host.Id] = created;
+        if (_sidebarFilesHostId == host.Id) _sidebarSftpBody.Content = created;
+    }
 
     /// <summary>
-    /// Shows or hides the list of servers, so that a terminal can have the whole width of the window. The choice is
+    /// Shows or hides the left sidebar, so that a terminal can have the whole width of the window. The choice is
     /// kept: a window opens the way it was left.
     /// </summary>
     public void ToggleSidebar()
@@ -112,10 +588,8 @@ public partial class MainView : UserControl
         // A phone slides its list over the terminal instead, with a button of its own.
         if (_wide is null) return;
 
-        bool show = !AppServices.Settings.SidebarVisible;
-        AppServices.Settings.SidebarVisible = show;
-        HostList.IsVisible = show;
-        _wide.ColumnDefinitions = Sides(show);
+        AppServices.Settings.SidebarVisible = !AppServices.Settings.SidebarVisible;
+        ApplySidebarVisibility();
         AppServices.SaveSettings();
         Workspace.FocusActive();
     }
@@ -249,7 +723,10 @@ public partial class MainView : UserControl
             case "shortcuts": _ = ShowShortcutsAsync(); break;
             case "workspaces": _ = ShowWorkspacesAsync(); break;
             case "toggle-sidebar": ToggleSidebar(); break;
-            case "toggle-files": _ = Workspace.ToggleFilesBesideAsync(); break;
+            case "toggle-files":
+                if (_wide is not null) SelectSidebar(SidebarMode.Sftp);
+                else _ = Workspace.ToggleFilesBesideAsync();
+                break;
             case "font-larger": ChangeFontSize(AppServices.Settings.FontSize + 1); break;
             case "font-smaller": ChangeFontSize(AppServices.Settings.FontSize - 1); break;
             case "font-reset": ChangeFontSize(DefaultFontSize); break;

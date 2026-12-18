@@ -182,7 +182,9 @@ public sealed partial class DialogHost : Panel
         Child = child,
     };
 
-    private static Control Frame(string title, Control body, params Button[] buttons)
+    private static Control Frame(string title, Control body, params Button[] buttons) => Frame(title, body, 440, buttons);
+
+    private static Control Frame(string title, Control body, double width, params Button[] buttons)
     {
         var layout = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), RowSpacing = 16 };
         Control middle = body as ScrollViewer ?? Scrolling(body); // one that scrolls itself shrinks to the row without a second bar
@@ -192,7 +194,7 @@ public sealed partial class DialogHost : Panel
         layout.Children.Add(Title(title));
         layout.Children.Add(middle);
         layout.Children.Add(actions);
-        return Card(layout);
+        return Card(layout, width);
     }
 
     // In a window too short for the whole dialog this part scrolls, so that the buttons under it stay in reach. The
@@ -527,71 +529,220 @@ public sealed partial class DialogHost : Panel
             Children = { Field(L.T("Baud rate"), baud), frameRow, Field(L.T("Flow control"), flow), Field(L.T("Enter key sends"), enter), lineFeeds, hexDump },
         };
 
-        var agent = new InheritableCheck(L.T("Use the keys in the SSH agent"), existing?.UseAgent == true, "agent");
-        CheckBox forwardAgent = Check(L.T("Let the server use my SSH agent (agent forwarding)"), existing?.ForwardAgent == true, "forward-agent");
-        CheckBox mcpCommands = Check(L.T("AI tools may run commands on this server"), existing?.AllowMcpCommands == true, "mcp-commands");
+        // Compact single-line helpers so the whole Session settings dialog fits without scrolling, like MobaXterm.
+        static void CompactBox(TextBox box)
+        {
+            box.FontSize = 12.5;
+            box.MinHeight = 28;
+            box.Padding = new Thickness(8, 3);
+            box.VerticalContentAlignment = VerticalAlignment.Center;
+        }
+        static void CompactCombo(ComboBox combo)
+        {
+            combo.FontSize = 12.5;
+            combo.MinHeight = 28;
+            combo.Padding = new Thickness(8, 3);
+        }
+        static Grid InlineField(string text, Control control, out TextBlock labelControl)
+        {
+            labelControl = new TextBlock
+            {
+                Text = text,
+                FontSize = 12,
+                Foreground = ElioColors.TextMuted,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0),
+            };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+            Grid.SetColumn(labelControl, 0);
+            Grid.SetColumn(control, 1);
+            row.Children.Add(labelControl);
+            row.Children.Add(control);
+            return row;
+        }
+        static Grid Inline(string text, Control control) => InlineField(text, control, out _);
+        static CheckBox ShortCheck(string label, string tip, bool value, string tag)
+        {
+            CheckBox box = Check(label, value, tag);
+            box.FontSize = 12;
+            box.MinHeight = 22;
+            ToolTip.SetTip(box, tip);
+            return box;
+        }
+
+        foreach (TextBox b in new[] { name, address, port, user, key, tags, baud, folder }) CompactBox(b);
+        foreach (ComboBox c in new[] { identity, group, dataBits, parity, stopBits, flow, enter }) CompactCombo(c);
+
+        var agent = new InheritableCheck(L.T("SSH Agent"), existing?.UseAgent == true, "agent");
+        agent.Box.FontSize = 12;
+        agent.Box.MinHeight = 22;
+        ToolTip.SetTip(agent.Box, L.T("Use the keys in the SSH agent"));
+        CheckBox forwardAgent = ShortCheck(L.T("Agent forwarding"), L.T("Let the server use my SSH agent (agent forwarding)"), existing?.ForwardAgent == true, "forward-agent");
+        CheckBox mcpCommands = ShortCheck(L.T("AI commands"), L.T("AI tools may run commands on this server"), existing?.AllowMcpCommands == true, "mcp-commands");
 
         (Control mcpNote, CheckBox mcpEverywhere) = McpSettingsNote(mcpCommands);
-        CheckBox mcpFiles = Check(L.T("AI tools may send and receive files on this server"), existing?.AllowMcpFiles == true, "mcp-files");
+        CheckBox mcpFiles = ShortCheck(L.T("AI files"), L.T("AI tools may send and receive files on this server"), existing?.AllowMcpFiles == true, "mcp-files");
         (Control mcpFilesNote, CheckBox mcpFilesEverywhere) = McpFilesSettingsNote(mcpFiles);
-        CheckBox forwardX11 = Check(L.T("Show the server's graphical programs here (X11 forwarding)"), existing?.ForwardX11 == true, "forward-x11");
-        var mosh = new InheritableCheck(L.T("Use Mosh, which survives sleep and changing networks (the server needs mosh-server)"), existing?.UseMosh == true, "mosh");
-        CheckBox reconnect = Check(L.T("Reconnect automatically if the connection drops"),existing?.AutoReconnect ?? true, "reconnect");
-        CheckBox logOutput = Check(L.T("Save the output of every session with this server to a file"), existing?.LogOutput == true, "log-output");
-        CheckBox recordSessions = Check(L.T("Record every session with this server (asciinema)"), existing?.RecordSessions == true, "record-sessions");
-        CheckBox shareConnection = Check(L.T("Open more terminals to this server over the connection already open (no second login; not with X11 forwarding)"), existing?.ShareConnection == true, "share-connection");
+        CheckBox forwardX11 = ShortCheck(L.T("X11 forwarding"), L.T("Show the server's graphical programs here (X11 forwarding)"), existing?.ForwardX11 == true, "forward-x11");
+        var mosh = new InheritableCheck(L.T("Mosh"), existing?.UseMosh == true, "mosh");
+        mosh.Box.FontSize = 12;
+        mosh.Box.MinHeight = 22;
+        ToolTip.SetTip(mosh.Box, L.T("Use Mosh, which survives sleep and changing networks (the server needs mosh-server)"));
+        CheckBox reconnect = ShortCheck(L.T("Auto-reconnect"), L.T("Reconnect automatically if the connection drops"), existing?.AutoReconnect ?? true, "reconnect");
+        CheckBox logOutput = ShortCheck(L.T("Save log"), L.T("Save the output of every session with this server to a file"), existing?.LogOutput == true, "log-output");
+        CheckBox recordSessions = ShortCheck(L.T("Record session"), L.T("Record every session with this server (asciinema)"), existing?.RecordSessions == true, "record-sessions");
+        CheckBox shareConnection = ShortCheck(L.T("Share connection"), L.T("Open more terminals to this server over the connection already open (no second login; not with X11 forwarding)"), existing?.ShareConnection == true, "share-connection");
         TextBox keepAlive = Input(existing is { KeepAliveSeconds: > 0 } ? existing.KeepAliveSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) : null, tag: "keep-alive");
         keepAlive.PlaceholderText = "20";
+        CompactBox(keepAlive);
         string jumpNames = existing is null ? string.Empty : string.Join(", ", existing.JumpHosts.Select(id => allHosts.FirstOrDefault(h => h.Id == id)?.Name).OfType<string>());
         TextBox jumps = Input(jumpNames, tag: "jumps");
+        CompactBox(jumps);
         TextBox forwards = MultiLine(existing is null ? null : string.Join('\n', existing.Forwards), "forwards");
+        forwards.MinHeight = 52;
+        forwards.MaxHeight = 84;
+        forwards.FontSize = 12;
         TextBox script = MultiLine(existing?.LoginScript, "script");
+        script.MinHeight = 46;
+        script.MaxHeight = 68;
+        script.FontSize = 12;
         TextBox remote = Input(existing?.RemoteCommand, tag: "remote");
+        CompactBox(remote);
 
         // The same variables as a local profile's, asked of the server instead. They are kept in one place on the server entry.
         TextBox sshVariables = MultiLine(existing is null || existing.Kind != HostKind.Ssh ? null : string.Join('\n', existing.Environment.Select(v => $"{v.Key}={v.Value}")), "ssh-environment");
+        sshVariables.MinHeight = 46;
+        sshVariables.MaxHeight = 68;
+        sshVariables.FontSize = 12;
 
-        Control jumpsField = Field(L.T("Jump hosts (in order, by saved name, separated by commas)"), jumps);
+        Control jumpsField = Inline(L.T("Jump hosts"), jumps);
+        ToolTip.SetTip(jumps, L.T("Jump hosts (in order, by saved name, separated by commas)"));
         Control forwardsField = Field(L.T("Port forwards (one per line: L 8080:localhost:80, R 9000:localhost:3000, D 1080)"), forwards);
-        Control remoteField = Field(L.T("Remote command (runs instead of the shell)"), remote);
-        var advanced = new StackPanel
-        {
-            Spacing = 12,
-            IsVisible = existing is not null && (existing.UseAgent || existing.ForwardAgent || existing.AllowMcpCommands || existing.AllowMcpFiles || existing.ForwardX11 || existing.UseMosh || !existing.AutoReconnect || existing.JumpHosts.Count > 0 || existing.Forwards.Count > 0 || existing.LoginScript is not null || existing.RemoteCommand is not null || existing.Proxy is not null || (existing.Kind == HostKind.Ssh && existing.Environment.Count > 0) || existing.LogOutput || existing.RecordSessions || existing.KeepAliveSeconds > 0 || existing.ShareConnection),
-            Children =
-            {
-                agent.Box,
-                forwardAgent,
-                forwardX11,
-                mosh.Box,
-                reconnect,
-                logOutput,
-                recordSessions,
-                shareConnection,
-                Field(L.T("Seconds between keep-alives on a quiet connection (empty for 20)"), keepAlive),
-                mcpCommands,
-                mcpNote,
-                mcpFiles,
-                mcpFilesNote,
-                jumpsField,
-                proxy.View,
-                forwardsField,
-                Field(L.T("Login script (typed line by line after connecting)"), script),
-                remoteField,
-                Field(L.T("Environment variables to send (one per line: NAME=value; the server's AcceptEnv decides which it takes)"), sshVariables),
-            },
-        };
-        var toggleAdvanced = new Button { Content = L.T("Advanced"), Padding = new Thickness(12, 4), HorizontalAlignment = HorizontalAlignment.Left, Tag = "advanced" };
-        toggleAdvanced.Click += (_, _) => advanced.IsVisible = !advanced.IsVisible;
+        Control remoteField = Inline(L.T("Remote command"), remote);
+        ToolTip.SetTip(remote, L.T("Remote command (runs instead of the shell)"));
+        Control keepAliveField = Inline(L.T("Keep-alive (s)"), keepAlive);
+        Control scriptField = Field(L.T("Login script"), script);
+        Control sshVarsField = Field(L.T("Environment variables (NAME=value)"), sshVariables);
 
-        void Fail(string message, bool inAdvanced)
+        // Four-column compact checkbox grid (2 rows x 4 cols) like MobaXterm's Advanced SSH settings.
+        var sshChecks = new Grid { ColumnDefinitions = new ColumnDefinitions("*,8,*,8,*,8,*"), RowDefinitions = new RowDefinitions("Auto,Auto"), RowSpacing = 4 };
+        Control[] row0Checks = [forwardX11, agent.Box, forwardAgent, mosh.Box];
+        Control[] row1Checks = [reconnect, shareConnection, logOutput, recordSessions];
+        for (int i = 0; i < 4; i++)
+        {
+            Grid.SetRow(row0Checks[i], 0);
+            Grid.SetColumn(row0Checks[i], i * 2);
+            sshChecks.Children.Add(row0Checks[i]);
+
+            Grid.SetRow(row1Checks[i], 1);
+            Grid.SetColumn(row1Checks[i], i * 2);
+            sshChecks.Children.Add(row1Checks[i]);
+        }
+
+        var mcpSection = new StackPanel
+        {
+            Spacing = 4,
+            IsVisible = !AppServices.Settings.SimpleInterface,
+            Children = { mcpCommands, mcpNote, mcpFiles, mcpFilesNote },
+        };
+
+        // Tab index: 0 = Advanced, 1 = Network (SSH only), 2 = Bookmark & Group.
+        int activeTab = 0;
+        Button MakeTabButton(string label) => new()
+        {
+            Content = label,
+            Padding = new Thickness(10, 4),
+            FontSize = 12,
+            CornerRadius = new CornerRadius(ElioStyle.ControlRadius, ElioStyle.ControlRadius, 0, 0),
+            BorderThickness = new Thickness(1, 1, 1, 0),
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
+
+        Button advancedTabButton = MakeTabButton(L.T("Advanced SSH settings"));
+        Button networkTabButton = MakeTabButton(L.T("Network settings"));
+        Button bookmarkTabButton = MakeTabButton(L.T("Bookmark settings"));
+        Button[] tabButtons = [advancedTabButton, networkTabButton, bookmarkTabButton];
+
+        Control identityField = Inline(L.T("Identity"), identity);
+        Control keyField = Inline(L.T("Private key"), key);
+        var authRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,10,*") };
+        Grid.SetColumn(identityField, 0);
+        Grid.SetColumn(keyField, 2);
+        authRow.Children.Add(identityField);
+        authRow.Children.Add(keyField);
+
+        var scriptsRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,10,*") };
+        Grid.SetColumn(scriptField, 0);
+        Grid.SetColumn(sshVarsField, 2);
+        scriptsRow.Children.Add(scriptField);
+        scriptsRow.Children.Add(sshVarsField);
+
+        var advancedTabContent = new StackPanel
+        {
+            Spacing = 8,
+            Children = { authRow, sshChecks, remoteField, scriptsRow, serial, local, mcpSection },
+        };
+
+        var jumpKeepRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,10,150") };
+        Grid.SetColumn(jumpsField, 0);
+        Grid.SetColumn(keepAliveField, 2);
+        jumpKeepRow.Children.Add(jumpsField);
+        jumpKeepRow.Children.Add(keepAliveField);
+
+        var networkTabContent = new StackPanel
+        {
+            Spacing = 8,
+            IsVisible = false,
+            Children = { jumpKeepRow, proxy.View, forwardsField },
+        };
+
+        name.PlaceholderText = L.T("Same as address if left empty");
+        var groupTagsRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,10,*") };
+        Control groupField = Inline(L.T("Group"), group);
+        Control tagsField = Inline(L.T("Tags"), tags);
+        Grid.SetColumn(groupField, 0);
+        Grid.SetColumn(tagsField, 2);
+        groupTagsRow.Children.Add(groupField);
+        groupTagsRow.Children.Add(tagsField);
+
+        var bookmarkTabContent = new StackPanel
+        {
+            Spacing = 8,
+            IsVisible = false,
+            Children = { Inline(L.T("Name"), name), groupTagsRow },
+        };
+
+        Control[] tabPanels = [advancedTabContent, networkTabContent, bookmarkTabContent];
+
+        void SelectTab(int index)
+        {
+            if (index == 1 && !networkTabButton.IsVisible) index = 0;
+            activeTab = index;
+            for (int i = 0; i < tabButtons.Length; i++)
+            {
+                bool on = i == activeTab;
+                tabPanels[i].IsVisible = on;
+                tabButtons[i].Background = on ? ElioColors.Surface : ElioColors.Transparent;
+                tabButtons[i].BorderBrush = on ? ElioColors.Border : ElioColors.Transparent;
+                tabButtons[i].Foreground = on ? ElioColors.Text : ElioColors.TextMuted;
+                tabButtons[i].FontWeight = on ? FontWeight.SemiBold : FontWeight.Normal;
+            }
+        }
+
+        for (int i = 0; i < tabButtons.Length; i++)
+        {
+            int idx = i;
+            tabButtons[i].Click += (_, _) => SelectTab(idx);
+        }
+
+        void Fail(string message, bool inAdvanced, int targetTab = -1)
         {
             error.Text = message;
             error.IsVisible = true;
+            if (targetTab >= 0) SelectTab(targetTab);
+            else if (inAdvanced) SelectTab(1);
 
-            // It is at the foot of a form that scrolls, so it is brought into view once it has been laid out.
             Avalonia.Threading.Dispatcher.UIThread.Post(() => error.BringIntoView(), Avalonia.Threading.DispatcherPriority.Background);
-            if (inAdvanced) advanced.IsVisible = true;
         }
 
         void Submit()
@@ -739,17 +890,68 @@ public sealed partial class DialogHost : Panel
         save.Click += (_, _) => Submit();
         cancel.Click += (_, _) => result.TrySetResult(null);
         foreach (TextBox box in new[] { name, address, port, user, key, tags, jumps, remote, baud }) SubmitOnEnter(box, Submit);
-        FocusWhenShown(name);
+        FocusWhenShown(address);
 
-        var addressRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,90") };
-        StackPanel addressField = Field(L.T("Address"), address);
-        Control portField = Field(L.T("Port"), port);
-        Grid.SetColumn(portField, 2);
-        addressRow.Children.Add(addressField);
-        addressRow.Children.Add(portField);
-        Control identityField = Field(L.T("Identity"), identity);
-        Control userField = Field(L.T("User name"), user);
-        Control keyField = Field(L.T("Private key file (optional)"), key);
+        // Top protocol icon strip (MobaXterm Session settings style).
+        (HostKind Kind, string Label, string Icon)[] protocols =
+        [
+            (HostKind.Ssh, "SSH", ElioStyle.IconTerminal),
+            (HostKind.Telnet, "Telnet", ElioStyle.IconDevices),
+            (HostKind.Serial, L.T("Serial port"), ElioStyle.IconLines),
+            (HostKind.Local, L.T("Local shell"), ElioStyle.IconPanes),
+        ];
+        var protocolBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var protocolButtons = new List<Button>(protocols.Length);
+        for (int i = 0; i < protocols.Length; i++)
+        {
+            int idx = i;
+            var (_, labelText, iconPath) = protocols[i];
+            var btn = new Button
+            {
+                Width = 74,
+                Padding = new Thickness(6, 5),
+                CornerRadius = new CornerRadius(ElioStyle.ControlRadius),
+                BorderThickness = new Thickness(1),
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Content = new StackPanel
+                {
+                    Spacing = 3,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Children =
+                    {
+                        ElioStyle.Icon(iconPath, ElioColors.Text, 16, 1.6),
+                        new TextBlock { Text = labelText, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center },
+                    },
+                },
+            };
+            btn.Click += (_, _) => kind.SelectedIndex = idx;
+            protocolButtons.Add(btn);
+            protocolBar.Children.Add(btn);
+        }
+
+        // Basic settings row: inline Remote host | Username | Port (single compact 28px row like MobaXterm).
+        var basicHeader = new TextBlock { Text = L.T("Basic SSH settings"), FontSize = 11.5, FontWeight = FontWeight.SemiBold, Foreground = ElioColors.TextMuted, Margin = new Thickness(0, 0, 0, 6) };
+        var basicRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,10,0.68*,10,104") };
+        Grid addressField = InlineField(L.T("Address"), address, out TextBlock addressLabel);
+        Control userField = Inline(L.T("User name"), user);
+        Control portField = Inline(L.T("Port"), port);
+        Grid.SetColumn(addressField, 0);
+        Grid.SetColumn(userField, 2);
+        Grid.SetColumn(portField, 4);
+        basicRow.Children.Add(addressField);
+        basicRow.Children.Add(userField);
+        basicRow.Children.Add(portField);
+
+        var basicBox = new Border
+        {
+            Background = ElioColors.Surface,
+            BorderBrush = ElioColors.Border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(ElioStyle.ControlRadius),
+            Padding = new Thickness(10, 8),
+            Child = new StackPanel { Children = { basicHeader, basicRow } },
+        };
 
         // What an SSH server with these choices would connect with if it said nothing itself: with the identity
         // picked here, or without it, which is what the first entry of the identity list has to show.
@@ -788,6 +990,7 @@ public sealed partial class DialogHost : Panel
             // An identity stands in for the key file and the password, and for the user name when it has one.
             userField.IsVisible = ssh && !(own && identities[identity.SelectedIndex - 1].User.Length > 0);
             keyField.IsVisible = ssh && !own;
+            Grid.SetColumnSpan(addressField, ssh ? (userField.IsVisible ? 1 : 3) : ((HostKind)kind.SelectedIndex == HostKind.Telnet ? 3 : 5));
             user.PlaceholderText = applies.User.Length == 0 ? null : FromGroup(applies.User, applies.UserFrom);
             port.PlaceholderText = ssh ? FromGroup(applies.Port.ToString(), applies.PortFrom) : "23";
             jumps.PlaceholderText = applies.JumpHosts.Count == 0 ? null : FromGroup(JumpHostNames(applies.JumpHosts, allHosts), applies.JumpHostsFrom);
@@ -817,19 +1020,54 @@ public sealed partial class DialogHost : Panel
             bool ssh = chosen == HostKind.Ssh;
             bool network = chosen is HostKind.Ssh or HostKind.Telnet;
 
-            IReadOnlyList<string> ports = chosen == HostKind.Serial ? SerialTransport.PortNames() : [];
-            ((TextBlock)addressField.Children[0]).Text = chosen switch
+            for (int i = 0; i < protocolButtons.Count; i++)
             {
-                HostKind.Serial => ports.Count == 0 ? L.T("Port (for example COM3 or /dev/ttyUSB0)") : L.T("Port (on this computer: {0})", string.Join(", ", ports)),
-                HostKind.Local => L.T("Command (for example C:\\msys64\\usr\\bin\\bash.exe --login -i)"),
+                bool on = i == kind.SelectedIndex;
+                protocolButtons[i].Background = on ? ElioColors.Selection : ElioColors.Surface;
+                protocolButtons[i].BorderBrush = on ? ElioColors.Accent : ElioColors.Border;
+            }
+
+            basicHeader.Text = chosen switch
+            {
+                HostKind.Ssh => L.T("Basic SSH settings"),
+                HostKind.Telnet => L.T("Basic Telnet settings"),
+                HostKind.Serial => L.T("Basic Serial settings"),
+                _ => L.T("Basic Shell settings"),
+            };
+            advancedTabButton.Content = chosen switch
+            {
+                HostKind.Ssh => L.T("Advanced SSH settings"),
+                HostKind.Telnet => L.T("Advanced Telnet settings"),
+                HostKind.Serial => L.T("Serial settings"),
+                _ => L.T("Shell settings"),
+            };
+
+            IReadOnlyList<string> ports = chosen == HostKind.Serial ? SerialTransport.PortNames() : [];
+            addressLabel.Text = chosen switch
+            {
+                HostKind.Serial => L.T("Port"),
+                HostKind.Local => L.T("Command"),
                 _ => L.T("Address"),
             };
-            Grid.SetColumnSpan(addressField, network ? 1 : 3);
+            address.PlaceholderText = chosen switch
+            {
+                HostKind.Serial => ports.Count == 0 ? "COM3 / /dev/ttyUSB0" : string.Join(", ", ports),
+                HostKind.Local => "bash --login -i",
+                _ => null,
+            };
             portField.IsVisible = network;
+            authRow.IsVisible = ssh;
             identityField.IsVisible = ssh;
             serial.IsVisible = chosen == HostKind.Serial;
             local.IsVisible = chosen == HostKind.Local;
-            agent.Box.IsVisible = forwardAgent.IsVisible = mcpCommands.IsVisible = mcpFiles.IsVisible = forwardX11.IsVisible = mosh.Box.IsVisible = jumpsField.IsVisible = forwardsField.IsVisible = remoteField.IsVisible = proxy.View.IsVisible = ssh;
+            sshChecks.IsVisible = ssh || chosen == HostKind.Telnet || chosen == HostKind.Local;
+            agent.Box.IsVisible = forwardAgent.IsVisible = forwardX11.IsVisible = mosh.Box.IsVisible = shareConnection.IsVisible = ssh;
+            remoteField.IsVisible = ssh;
+            scriptsRow.IsVisible = ssh || chosen == HostKind.Telnet;
+            sshVarsField.IsVisible = ssh;
+            Grid.SetColumnSpan(scriptField, ssh ? 1 : 3);
+            mcpSection.IsVisible = ssh && !AppServices.Settings.SimpleInterface;
+            networkTabButton.IsVisible = ssh;
             reconnect.IsVisible = chosen != HostKind.Local;
 
             // Follows the kind only while the port is still the other kind's usual one.
@@ -838,39 +1076,50 @@ public sealed partial class DialogHost : Panel
 
             // The user name and key fields are shown or hidden there, by the kind and by the identity together.
             ShowInherited();
+            SelectTab(activeTab);
         }
 
         kind.SelectionChanged += (_, _) => ShowKind();
+        kind.IsVisible = false;
         ShowKind();
 
+        var tabStrip = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            Children = { advancedTabButton, networkTabButton, bookmarkTabButton },
+        };
+        var tabBody = new Border
+        {
+            Background = ElioColors.Surface,
+            BorderBrush = ElioColors.Border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(0, ElioStyle.ControlRadius, ElioStyle.ControlRadius, ElioStyle.ControlRadius),
+            Padding = new Thickness(10, 9),
+            Child = new Panel { Children = { advancedTabContent, networkTabContent, bookmarkTabContent } },
+        };
+
         return Frame(
-            existing is null ? L.T("Add server") : L.T("Edit server"),
+            existing is null ? L.T("Session settings") : L.T("Edit server"),
             new ScrollViewer
             {
-                MaxHeight = 500,
+                MaxHeight = 520,
                 Margin = ScrollOutset,
                 Content = new StackPanel
                 {
                     Margin = ScrollInset,
-                    Spacing = 12,
+                    Spacing = 8,
                     Children =
                     {
-                        Field(L.T("Type"), kind),
-                        Field(L.T("Name"), name),
-                        addressRow,
-                        identityField,
-                        userField,
-                        keyField,
-                        serial,
-                        local,
-                        Field(L.T("Group"), group),
-                        Field(L.T("Tags (separated by commas)"), tags),
-                        toggleAdvanced,
-                        advanced,
+                        kind,
+                        protocolBar,
+                        basicBox,
+                        new StackPanel { Children = { tabStrip, tabBody } },
                         error,
                     },
                 },
             },
+            width: 680,
             cancel,
             save);
     });

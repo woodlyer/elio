@@ -40,6 +40,7 @@
 | `b7f3a1c` Draw the text in a thinner font, and let any font be chosen | 默认改用 DejaVu Sans Mono（Vera 系，笔画更细）+ 字号 13；设置里可选任意等宽字体；标准语法定义加上 shell 词，`for/if/fi` 也着色 | `TerminalFonts.cs`、`Models.cs`、`Dialogs.cs`、`HighlightSyntax.cs`、`Fonts/*`、`NOTICE`、`tests` |
 | `c4d8e02` Leave a server's files closed until they are asked for | SFTP 面板不再自动弹出（设置版本 1→2 迁移掉旧默认值）；用标题栏的文件夹按钮/右键菜单/快捷键打开 | `Models.cs`、`AppServices.cs`、`Dialogs.cs`、`zh-Hans.json` |
 | `9f1c7ab` Ship the thin weights, and start in one | 打包 JetBrains Mono ExtraLight/Light，默认 **JetBrains Mono Light 13px**；字体列表按“由细到粗”排 | `TerminalFonts.cs`、`Models.cs`、`TerminalView.cs`、`Fonts/JetBrainsMono-*.ttf`、`NOTICE`、`tests` |
+| `Windows 渲染与 IME 修复 + MobaXterm 化` | 修复 Windows 10 下 `WinUIComposition` 旧帧闪回与 `TerminalView` 渲染线程调 IME；修复 `agy` 等 Kitty 键盘协议下中文标点双发（`,，`/`.。`）；新增 MobaXterm 风格紧凑「会话设置」弹窗、最左侧竖排图标栏 + 左侧 SFTP 面板、独立标题栏/菜单栏、`Quick connect...` 与标签栏 `+` 按钮 | `Program.cs`、`TerminalView.cs`、`Dialogs.cs`、`MainView.axaml.cs`、`MainWindow.axaml`、`WorkspaceView.cs`、`zh-Hans.json`、`README.md` |
 
 ### 提交 1：中文输入的根因
 

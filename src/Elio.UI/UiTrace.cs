@@ -12,7 +12,7 @@ namespace Elio.UI;
 /// A screen recording shows that something appeared without showing what it was, and a picture of it cannot be read
 /// by a program. This makes the answer a line of text instead: which of them appeared, and at what moment.
 /// </remarks>
-internal static class UiTrace
+public static class UiTrace
 {
     private static readonly bool On = Environment.GetEnvironmentVariable("ELIO_TRACE_UI") == "1";
 

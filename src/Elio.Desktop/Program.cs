@@ -18,6 +18,9 @@ internal static partial class Program
         // with its data, and under the current user otherwise. Told before anything asks for the folder.
         ElioPaths.KeptBesideTheProgram = ProgramBuildSettings.PreserveDataBesideTheProgram;
 
+        // A line to begin with, so that a trace file says at once whether tracing is on at all.
+        Elio.UI.UiTrace.Note($"started {typeof(Program).Assembly.GetName().Version} ({Environment.ProcessId})");
+
         // No window in this mode: an AI tool started Elio to talk to it over its input and output.
         if (args.Contains("--mcp"))
         {
@@ -132,5 +135,13 @@ internal static partial class Program
     }
 
     // Also called by the Avalonia designer.
-    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
+    // RedirectionSurface avoids WinUIComposition/DirectComposition virtual surface tile pools on Windows,
+    // where ANGLE + DWM can momentarily composite a stale buffer from seconds earlier (e.g. a cleared vim screen).
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
+        .UsePlatformDetect()
+        .With(new Win32PlatformOptions
+        {
+            CompositionMode = [Win32CompositionMode.RedirectionSurface],
+        })
+        .LogToTrace();
 }
