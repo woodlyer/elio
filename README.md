@@ -2,6 +2,11 @@
 
 <h1 align="center">Elio</h1>
 
+> **开发约定 / Target Platform Note:** 本项目当前**仅面向 Windows 平台（`win-x64` / `src/Elio.Desktop`）**进行开发、构建与功能演进，不再维护或适配 macOS、Linux、iOS、Android 等其他平台。
+> - 开发运行：`dotnet run --project src/Elio.Desktop`
+> - 测试验证：`dotnet test tests/Elio.Tests`
+> - 发布打包：`dotnet publish src/Elio.Desktop -c Release -r win-x64 -o publish`
+
 **A fast, free and open-source terminal and SSH client for Windows, macOS, Linux, iOS and Android.**
 
 Elio is one native app on every platform. There is no Electron and no web view inside it: the terminal is drawn straight to the GPU, starts in a fraction of a second and stays responsive while a server floods it with output. Your servers, keys and snippets follow you between devices with end-to-end encrypted sync, and computers behind a router or firewall are one click away without opening a port.
