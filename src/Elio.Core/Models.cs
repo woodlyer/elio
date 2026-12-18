@@ -469,14 +469,29 @@ public sealed class AppSettings : IVersionedFile
     /// Extra pixels of height each line in the terminal is given, on top of what the font itself asks for. A few
     /// pixels make a screen of text easier to read; too many and more than the lines of a boxed program show.
     /// </summary>
-    public double TerminalLineSpacing { get; set; } = 2;
+    public double TerminalLineSpacing { get; set; } = 0;
 
     /// <summary>
     /// Extra pixels after each character in the terminal. Kept small: a grid of characters that are wider than the
     /// font draws them no longer lines up with the boxes programs draw out of block characters.
     /// </summary>
     public double TerminalLetterSpacing { get; set; }
+
+    /// <summary>Horizontal glyph scale factor (1.0 is normal; > 1.0 makes glyphs wider/flatter).</summary>
+    public double TerminalFontScaleX { get; set; } = 1.0;
+
     public bool Ligatures { get; set; } = true;
+
+    /// <summary>
+    /// Whether ANSI bold text switches to the bold typeface. Off by default (matching MobaXterm's BoldAsFont=0) so
+    /// bold labels stay thin and crisp instead of looking heavy.
+    /// </summary>
+    public bool BoldAsFont { get; set; } = false;
+
+    /// <summary>
+    /// Disable font antialiasing (SKFontEdging.Alias) on Windows for a crisp pixel-grid look like MobaXterm's NONANTIALIASED_QUALITY.
+    /// </summary>
+    public bool TerminalCrispPixels { get; set; } = false;
     public bool RestoreSessions { get; set; } = true;
     public bool CopyOnSelect { get; set; }
 
@@ -508,10 +523,10 @@ public sealed class AppSettings : IVersionedFile
     public bool HideHiddenFiles { get; set; }
 
     /// <summary>
-    /// Whether commands typed before are offered again while typing. On unless turned off; it has a name of its own
-    /// because an earlier setting for the same thing was off unless turned on, and files saved then still say so.
+    /// Whether commands typed before are offered again while typing. Off by default so it does not clash with
+    /// interactive CLI tools (such as agy/claude slash menus); can be turned on in Settings.
     /// </summary>
-    public bool SuggestCommands { get; set; } = true;
+    public bool SuggestCommands { get; set; } = false;
 
     /// <summary>Whether the command being typed at a prompt is colored by what its parts are: the command, its options, strings, variables, operators.</summary>
     public bool HighlightCommands { get; set; } = true;

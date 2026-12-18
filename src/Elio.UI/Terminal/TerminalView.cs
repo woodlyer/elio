@@ -29,9 +29,9 @@ public readonly record struct HighlightStyle(Regex Pattern, uint Foreground, uin
 }
 
 /// <summary>How a terminal looks and reacts.</summary>
-public sealed record TerminalAppearance(double FontSize, double LineSpacing, double LetterSpacing, string Font, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<HighlightStyle> Highlights)
+public sealed record TerminalAppearance(double FontSize, double LineSpacing, double LetterSpacing, string Font, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<HighlightStyle> Highlights, bool BoldAsFont = false, double FontScaleX = 1.0, bool CrispPixels = false)
 {
-    public static TerminalAppearance Default { get; } = new(13, 0, 0, "DejaVu Sans Mono", true, TerminalTheme.Default, false, false, []);
+    public static TerminalAppearance Default { get; } = new(13, 0, 0, "DejaVu Sans Mono", true, TerminalTheme.Default, false, false, [], false, 1.0, false);
 }
 
 /// <summary>Opens a connection for a terminal of the given size.</summary>
@@ -686,7 +686,7 @@ public sealed class TerminalView : Control
     private void CreateRenderer()
     {
         double scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        _renderer = new TerminalRenderer(TerminalFonts.For(scale, _appearance.FontSize, _appearance.LineSpacing, _appearance.LetterSpacing, _appearance.Font), _appearance.Ligatures, _appearance.Highlights, _appearance.Theme.SelectionBackground);
+        _renderer = new TerminalRenderer(TerminalFonts.For(scale, _appearance.FontSize, _appearance.LineSpacing, _appearance.LetterSpacing, _appearance.Font, _appearance.FontScaleX, _appearance.CrispPixels), _appearance.Ligatures, _appearance.Highlights, _appearance.Theme.SelectionBackground, _appearance.BoldAsFont);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -1286,6 +1286,14 @@ public sealed class TerminalView : Control
         }
 
         if (_session is null) return;
+
+        // Let the operating system / window close shortcut pass through without sending an escape sequence to the shell.
+        if (OperatingSystem.IsWindows()
+            && (e.Key == Key.F4 || e.PhysicalKey == PhysicalKey.F4)
+            && e.KeyModifiers.HasFlag(KeyModifiers.Alt)
+            && !e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            return;
+
         RestartBlink();
 
         if (IsCopy(e))

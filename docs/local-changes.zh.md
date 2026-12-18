@@ -4,7 +4,8 @@
 「更像 MobaXterm、但界面更简单」的中文向终端客户端。上游代码一行未删，只在上面加功能，方便随时跟上游合并。
 
 - 远端：`upstream` → `https://github.com/localtonet/elio.git`（完整历史已 fetch，可直接 merge）
-- 工作分支：`local/terminal-polish`
+- 工作分支：`feat/windows-portable`（基于 `main`，承接 `local/terminal-polish`）
+- 目标平台：当前**仅面向 Windows 平台（`win-x64` / `src/Elio.Desktop`）**开发与维护，不再适配 macOS / Linux / iOS / Android
 - 基线提交：`089370a`（upstream/main）
 
 ## 一、目标与现状
@@ -40,6 +41,8 @@
 | `b7f3a1c` Draw the text in a thinner font, and let any font be chosen | 默认改用 DejaVu Sans Mono（Vera 系，笔画更细）+ 字号 13；设置里可选任意等宽字体；标准语法定义加上 shell 词，`for/if/fi` 也着色 | `TerminalFonts.cs`、`Models.cs`、`Dialogs.cs`、`HighlightSyntax.cs`、`Fonts/*`、`NOTICE`、`tests` |
 | `c4d8e02` Leave a server's files closed until they are asked for | SFTP 面板不再自动弹出（设置版本 1→2 迁移掉旧默认值）；用标题栏的文件夹按钮/右键菜单/快捷键打开 | `Models.cs`、`AppServices.cs`、`Dialogs.cs`、`zh-Hans.json` |
 | `9f1c7ab` Ship the thin weights, and start in one | 打包 JetBrains Mono ExtraLight/Light，默认 **JetBrains Mono Light 13px**；字体列表按“由细到粗”排 | `TerminalFonts.cs`、`Models.cs`、`TerminalView.cs`、`Fonts/JetBrainsMono-*.ttf`、`NOTICE`、`tests` |
+| `6b89499` Make Windows build portable by default using ./data directory | 默认绿色便携模式：所有配置、日志、下载统一放 `elio.exe` 同级 `data/`；README 明确仅面向 Windows 平台 | `README.md`、`JsonFileStore.cs`、`ProgramBuildSettings.cs` |
+| `Windows 体验打磨（提交 15）` | 汉字点阵锐利渲染、对齐 MobaXterm `BoldAsFont=0`、字宽比例/像素锐利/负行距字距滑杆、修复 `Alt+F4` 关窗与自动聚焦、默认关闭命令建议 | `Program.cs`、`TerminalFonts.cs`、`TerminalRenderer.cs`、`TerminalView.cs`、`Models.cs`、`AppServices.cs`、`Dialogs.cs`、`ElioStyle.cs`、`MainWindow.axaml.cs`、`WorkspaceView.cs`、`zh-Hans.json` |
 
 ### 提交 1：中文输入的根因
 
@@ -132,8 +135,7 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 
 `-r <rid>` 时 csproj 自动开 `PublishSingleFile + PublishTrimmed + SelfContained`，无需额外参数。
 
-数据目录：`%LOCALAPPDATA%\Elio`（`settings.json`、`hosts.json`、`vault*` 等）；
-程序旁边有 `data` 目录时自动进入便携模式；`ELIO_DATA_DIR` 可强制指定。
+数据目录：默认即绿色便携模式，所有配置、服务器库、缓存、插件均落在 `elio.exe` 同级的 **`data\`** 目录（含 `data\logs`、`data\downloads`、`data\plugins`）；若同级已存在旧版 `ElioPortable\` 仍向下兼容；`ELIO_DATA_DIR` 环境变量优先级最高（用于单测隔离）。
 
 默认中文界面：设置 → 语言 → `简体中文`（重启生效），或直接改 `settings.json` 的 `"Language": "zh-Hans"`。
 
@@ -240,6 +242,35 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 
 想更细就选 ExtraLight，想更结实就选 JetBrains Mono / DejaVu。
 
+### 提交 14：默认绿色便携（`./data`）与 Windows 平台约定（`6b89499`）
+
+- **目标平台**：在 `README.md` 顶部明确仅面向 Windows（`win-x64` / `src/Elio.Desktop`）进行开发、构建与演进。
+- **默认绿色便携**：
+  - `ProgramBuildSettings.PreserveDataBesideTheProgram` 默认改为 `true`（不再需要传 `-p:PortableMode=true`）。
+  - `ElioPaths.DataDirectory` 在便携模式下默认使用 `elio.exe` 同级 **`data`** 目录（兼容已存在的 `ElioPortable`），`ElioPaths.LogDirectory` 统一归拢到 **`data\logs`**，`DownloadDirectory` 归拢到 **`data\downloads`**，`IsPortable` 同步返回 `true`。
+  - 随处复制提示：同机同用户复制目录所有数据与密码无缝带走；跨电脑复制时配置/服务器列表等均直接带走，`vault.key` 因 Windows DPAPI 绑定用户，在新电脑需重新输入一次密码。
+
+### 提交 15：Windows 字体渲染对齐 MobaXterm + `Alt+F4` 与自动聚焦修复
+
+1. **Windows 汉字清晰度与紧凑间距（`TerminalFonts.cs`、`Dialogs.cs`、`ElioStyle.cs`）**：
+   - Windows 终端字体渲染配置改为 `SKFontEdging.Antialias` + `SKFontHinting.Full` + `Subpixel = false` + `EmbeddedBitmaps = true`：既避免 ClearType 在黑底白字下撑粗英文笔画，又让 `NSimSun` / `SimSun` 触发 1px 超细锐利嵌入点阵。
+   - CJK Fallback 优先级显式指定为 `Sarasa Mono SC` → `Sarasa Fixed SC` → `NSimSun` → `SimSun` → `DengXian` → `Microsoft YaHei UI` → `Microsoft YaHei`，并传 `zh-Hans` 语言标签给 `MatchCharacter`。
+   - **排版微调能力**：汉字 Fallback 保持与主字体一致的字号以确保 1px 点阵最锐利；设置面板「行距（Line spacing）」放宽为 **`-4 ~ 12`**、「字距（Letter spacing）」放宽为 **`-2 ~ 4`**，并保留「**字宽比例（Font width scale，`0.80 ~ 1.30`，默认 `1.0`）**」滑杆（仅在非 `1.0` 时设置 `SKFont.ScaleX`，默认 `1.0` 时不影响点阵锐度）；新增「**像素锐利模式（关闭字体抗锯齿）**」复选框（`TerminalCrispPixels`，启用后设为 `SKFontEdging.Alias`，近似 MobaXterm `NONANTIALIASED_QUALITY` 效果，支持实时预览）。
+   - UI 界面字体 `ElioStyle.Font` 增加 `Microsoft YaHei UI, Microsoft YaHei`，让侧栏等界面中文更清晰。
+2. **对齐 MobaXterm `BoldAsFont=0`（`Models.cs`、`TerminalRenderer.cs`、`TerminalView.cs`、`AppServices.cs`、`Dialogs.cs`、`zh-Hans.json`）**：
+   - `AppSettings` 新增 `BoldAsFont`（默认 `false`），ANSI 粗体文本（如 CLI 底部的 `Keyboard:`、`enter`、`f2`、`tab` 等）不再切换粗体字形，保持与 MobaXterm 一致的纤细观感；设置面板提供「粗体文字使用粗体字形」复选框支持实时预览。
+   - `TerminalLineSpacing` 默认值由 `2` 调为 `0`，行高更紧凑。
+3. **修复 Windows 下 `Alt+F4` 不关闭窗口（`Program.cs`、`MainWindow.axaml.cs`、`TerminalView.cs`）**：
+   - 原因：其一 `TerminalView.OnKeyDown` 会吃掉 `Alt+F4`；其二在 Windows 中文输入法激活时，`WM_SYSKEYDOWN` 的 `wParam` 可能变成 `VK_PROCESSKEY (0xE5)`、Avalonia `e.Key` 变成 `Key.ImeProcessed`，仅判断 `e.Key == Key.F4` 仍会漏掉。
+   - 修复：在 `Program.cs` 通过 `Win32Properties.AddWndProcHookCallback` 在 Win32 消息入口直接拦截 `WM_SYSKEYDOWN` + `Alt` 标志位 + (`VK_F4` 或 `VK_PROCESSKEY` 且硬件扫描码 `0x3E`) 调用 `window.Close()`；并在 `MainWindow` 与 `TerminalView` 同时兼容 `e.PhysicalKey == PhysicalKey.F4`。
+   - 备注：关闭当前窗格/标签页的默认快捷键为 `Ctrl+Shift+W`（保留 `Ctrl+W` 给终端删词，可在 `Ctrl+Shift+K` 快捷键设置中自行修改）。
+4. **修复打开/切页/连上终端后无输入焦点（`MainWindow.axaml.cs`、`WorkspaceView.cs`）**：
+   - `MainWindow.Opened` 不再无条件 `Focus(null)`：若已有恢复的活动标签直接 `View.Workspace.FocusActive()`，无标签时才清焦点；`Activated` 切回窗口且无焦点时自动归还焦点给活动终端。
+   - `TerminalPane.FocusContent()` 在同步 `View.Focus()` 后追加 `Dispatcher.UIThread.Post(..., DispatcherPriority.Input)` 二次聚焦，解决双击左侧服务器、点击标签页时鼠标释放把焦点抢走的问题。
+   - `OnSessionStarted` 会话连通瞬间自动聚焦当前活动终端；自动旁开 SFTP 文件面板时 `InsertBeside(..., activate: false)` 不再抢走终端焦点。
+5. **默认关闭终端历史命令建议（`Models.cs`）**：
+   - `AppSettings.SuggestCommands` 默认值改为 `false`，避免在 `agy` / `claude` 等交互式 CLI 中输入 `/` 等斜杠命令时弹出 Elio 自己的建议浮窗挡住程序原菜单；需要时可在设置中重新勾选。
+
 ## 四、手工验收清单
 
 1. **中文输入**：打开本地 shell（`Ctrl+Shift+L`），输入法打中文 → 候选框出现在光标处而不是窗口左下角；
@@ -258,6 +289,9 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 8. **高亮**：`echo ERROR failure at 10.0.0.1 WARN deprecated INFO https://example.com done 12ms` 一行里，错误红/暗红底、WARN 琥珀、IP 紫、URL 蓝、`12ms` 灰；设置里点「添加常用规则」可给老配置补上。
 9. **SFTP**：双击一台 SSH 服务器 → 连上后**不会**自动出现文件面板；点标题栏右侧的文件夹按钮（或右键「显示或隐藏服务器文件面板」）才打开，打开后**只有服务器目录**（没有本机那一栏）；上传/下载都还在，下载落到「下载」文件夹；在终端里 `cd /var/log` 回车（先执行过一次「Mark commands in this shell」）→ 面板跟到 `/var/log`。设置里关掉「只显示服务器的目录」可切回左右两栏复制模式。
 10. **老行为**：滚动历史、选区复制、`vim`、`btop`、中文粘贴、SSH 密码自动填充都没变。
+11. **绿色便携**：运行 `elio.exe` 后同级自动生成 `data\` 目录（含 `settings.json`、`hosts.json`、`logs\`、`downloads\`），不再写入 `%LOCALAPPDATA%\Elio`。
+12. **Windows 字体与细体**：汉字清晰无糊感、间距紧凑；`Keyboard:` / `Conversations` 等粗体标签保持细体（设置里勾选「粗体文字使用粗体字形」可实时切换）；设置里「字距」支持拉到 `-1` 进一步收紧。
+13. **`Alt+F4` 与自动聚焦**：任意状态下按 `Alt+F4` 立即关闭窗口；启动恢复标签、双击服务器、点击切换标签后，光标直接聚焦，无需鼠标点击即可立刻敲键盘输入。
 
 ## 五、已知限制 / 坑
 

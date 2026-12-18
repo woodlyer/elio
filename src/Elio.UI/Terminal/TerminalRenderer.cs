@@ -20,7 +20,7 @@ internal sealed record InputHighlight(int StartColumn, int StartRow, Func<string
 /// Draws a terminal. Each row keeps what it needs to draw itself, and only rows the engine reports
 /// as changed are rebuilt. Used only on the render thread.
 /// </summary>
-internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IReadOnlyList<HighlightStyle> highlights, uint selectionColor) : IDisposable
+internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IReadOnlyList<HighlightStyle> highlights, uint selectionColor, bool boldAsFont = false) : IDisposable
 {
     private sealed class RowLayer
     {
@@ -597,7 +597,7 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
             ref readonly TerminalCell cell = ref cells[x];
             if (cell.Codepoint == 0 || cell.Codepoint == ' ' || (cell.Flags & CellFlags.Invisible) != 0) continue;
 
-            bool bold = (cell.Flags & CellFlags.Bold) != 0;
+            bool bold = boldAsFont && (cell.Flags & CellFlags.Bold) != 0;
             bool italic = (cell.Flags & CellFlags.Italic) != 0;
             uint alpha = (cell.Flags & CellFlags.Faint) != 0 ? 0x99000000u : 0xFF000000u;
             uint color = alpha | cell.Foreground;

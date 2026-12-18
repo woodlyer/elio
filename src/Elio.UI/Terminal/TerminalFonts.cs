@@ -30,15 +30,17 @@ internal sealed class TerminalFonts
     };
 
     private static readonly Dictionary<string, SKTypeface[]> Loaded = [];
-    private static readonly Dictionary<(string, double, double, double, double), TerminalFonts> Cache = [];
+    private static readonly Dictionary<(string, double, double, double, double, double, bool), TerminalFonts> Cache = [];
 
     private readonly float _size;
     private readonly float _lineSpacing;
     private readonly float _letterSpacing;
+    private readonly float _scaleX;
+    private readonly bool _crispPixels;
     private readonly string _family;
     private readonly SKFont[] _styles = new SKFont[4];
     private readonly Dictionary<ulong, (SKFont Font, ushort Glyph)> _glyphs = [];
-    private readonly Dictionary<string, SKFont> _fallbacks = [];
+    private readonly Dictionary<string, SKFont?> _fallbacks = [];
     private readonly Dictionary<(string, SKFont), (ushort[], SKPoint[])> _clusters = [];
     private readonly Dictionary<(string, SKFont), ushort[]?> _ligatures = [];
     private readonly Dictionary<SKTypeface, SKShaper> _shapers = [];
@@ -56,23 +58,26 @@ internal sealed class TerminalFonts
     /// <param name="lineSpacing">Extra pixels between two lines, on top of what the font's own metrics ask for.</param>
     /// <param name="letterSpacing">Extra pixels after each character. Small values keep a grid of characters lined up;</param>
     /// <param name="family">The font's family name, from <see cref="Bundled"/> or from the computer. Null is the first of them.</param>
-    public static TerminalFonts For(double scale, double size, double lineSpacing = 0, double letterSpacing = 0, string? family = null)
+    public static TerminalFonts For(double scale, double size, double lineSpacing = 0, double letterSpacing = 0, string? family = null, double scaleX = 1.0, bool crispPixels = false)
     {
         string name = string.IsNullOrWhiteSpace(family) ? JetBrains : family.Trim();
+        double clampedScaleX = Math.Clamp(scaleX <= 0 ? 1.0 : scaleX, 0.75, 1.5);
         lock (Cache)
         {
-            var key = (name, scale, size, lineSpacing, letterSpacing);
-            if (!Cache.TryGetValue(key, out TerminalFonts? fonts)) Cache[key] = fonts = new TerminalFonts(scale, (float)size, (float)lineSpacing, (float)letterSpacing, name);
+            var key = (name, scale, size, lineSpacing, letterSpacing, clampedScaleX, crispPixels);
+            if (!Cache.TryGetValue(key, out TerminalFonts? fonts)) Cache[key] = fonts = new TerminalFonts(scale, (float)size, (float)lineSpacing, (float)letterSpacing, name, (float)clampedScaleX, crispPixels);
             return fonts;
         }
     }
 
-    private TerminalFonts(double scale, float size, float lineSpacing, float letterSpacing, string family)
+    private TerminalFonts(double scale, float size, float lineSpacing, float letterSpacing, string family, float scaleX, bool crispPixels)
     {
         Scale = scale;
         _size = size;
         _lineSpacing = lineSpacing;
         _letterSpacing = letterSpacing;
+        _scaleX = scaleX;
+        _crispPixels = crispPixels;
         _family = family;
 
         SKTypeface[] typefaces = TypefacesFor(family);
@@ -158,12 +163,33 @@ internal sealed class TerminalFonts
         return families;
     }
 
-    private static SKFont Configure(SKFont font)
+    private static readonly string[] PreferredCjkFallbacks =
+    [
+        "Sarasa Mono SC",
+        "Sarasa Fixed SC",
+        "NSimSun",
+        "SimSun",
+        "DengXian",
+        "Microsoft YaHei UI",
+        "Microsoft YaHei",
+    ];
+
+    private static readonly string[] FallbackBcp47 = ["zh-Hans"];
+
+    private SKFont Configure(SKFont font)
     {
-        // Hinting is what keeps a stem on the pixel grid, and so what keeps the text sharp on a screen that is not
-        // a high-density one: it does nothing for a font that carries no instructions of its own, and a good deal
-        // for one that does. Greyscale smoothing, not subpixel: a subpixel renderer tints the edges of letters,
-        // which on a dark background reads as colour rather than as sharpness.
+        if (MathF.Abs(_scaleX - 1f) > 0.001f) font.ScaleX = _scaleX;
+        // On Windows, greyscale antialiasing (or Alias when crisp pixel mode is enabled) with full hinting, integer
+        // glyph positioning, and embedded bitmaps keeps Latin stems thin while keeping CJK strokes razor-sharp.
+        if (OperatingSystem.IsWindows())
+        {
+            font.Edging = _crispPixels ? SKFontEdging.Alias : SKFontEdging.Antialias;
+            font.Hinting = SKFontHinting.Full;
+            font.Subpixel = false;
+            font.EmbeddedBitmaps = true;
+            return font;
+        }
+
         font.Edging = SKFontEdging.Antialias;
         font.Hinting = SKFontHinting.Slight;
         font.Subpixel = true;
@@ -232,11 +258,45 @@ internal sealed class TerminalFonts
             _ => SKFontStyle.Normal,
         };
 
-        SKTypeface? typeface = SKFontManager.Default.MatchCharacter(_family, style, null, (int)codepoint);
+        if (OperatingSystem.IsWindows() && IsCjkCodepoint(codepoint))
+        {
+            foreach (string family in PreferredCjkFallbacks)
+            {
+                SKFont? candidate = GetOrLoadFallbackFont(family, style);
+                if (candidate is not null && candidate.GetGlyph((int)codepoint) != 0) return candidate;
+            }
+        }
+
+        SKTypeface? typeface = SKFontManager.Default.MatchCharacter(_family, style, FallbackBcp47, (int)codepoint);
         if (typeface is null) return null;
 
         string name = $"{typeface.FamilyName}/{typeface.FontWeight}/{typeface.FontSlant}";
         if (!_fallbacks.TryGetValue(name, out SKFont? font)) _fallbacks[name] = font = Configure(new SKFont(typeface, _size));
         return font;
     }
+
+    private SKFont? GetOrLoadFallbackFont(string family, SKFontStyle style)
+    {
+        string key = $"{family}/{style.Weight}/{style.Slant}";
+        if (_fallbacks.TryGetValue(key, out SKFont? cached)) return cached;
+
+        SKTypeface? typeface = SKTypeface.FromFamilyName(family, style);
+        if (typeface is null || !typeface.FamilyName.Trim().Equals(family, StringComparison.OrdinalIgnoreCase))
+        {
+            typeface?.Dispose();
+            _fallbacks[key] = null;
+            return null;
+        }
+
+        SKFont font = Configure(new SKFont(typeface, _size));
+        _fallbacks[key] = font;
+        return font;
+    }
+
+    private static bool IsCjkCodepoint(uint codepoint) =>
+        codepoint is (>= 0x4E00 and <= 0x9FFF)
+            or (>= 0x3400 and <= 0x4DBF)
+            or (>= 0x20000 and <= 0x2A6DF)
+            or (>= 0x3000 and <= 0x303F)
+            or (>= 0xFF00 and <= 0xFFEF);
 }
