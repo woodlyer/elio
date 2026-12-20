@@ -69,6 +69,7 @@ public sealed class TerminalView : Control
     private bool _scrolling;
     private TerminalMods _stickyMods;
     private int _animationScheduled;
+    private int _redrawPending;
     private bool _touching;
     private bool _touchMoved;
 
@@ -644,7 +645,11 @@ public sealed class TerminalView : Control
         {
             ITerminalTransport transport = await connector(size.Columns, size.Rows, CancellationToken.None);
             var session = new TerminalSession(transport, size.Columns, size.Rows, _appearance.Theme);
-            session.Changed += () => Dispatcher.UIThread.Post(InvalidateVisual, DispatcherPriority.Render);
+            session.Changed += () =>
+            {
+                if (Interlocked.Exchange(ref _redrawPending, 1) == 0)
+                    Dispatcher.UIThread.Post(InvalidateVisual, DispatcherPriority.Render);
+            };
             session.Ended += () => Dispatcher.UIThread.Post(() =>
             {
                 // A session replaced by a reconnect has nothing left to report.
@@ -712,11 +717,14 @@ public sealed class TerminalView : Control
         GridChanged?.Invoke();
     }
 
-    public override void Render(DrawingContext context) =>
+    public override void Render(DrawingContext context)
+    {
+        Volatile.Write(ref _redrawPending, 0);
         context.Custom(new DrawOperation(this, new Rect(Bounds.Size), IsFocused, _cursorOn,
             // The dimmed suggestion is nothing anyone asked for while a syllable is still being put together.
             IsFocused && _composing is null ? SuggestedRest() : NoSuggestion(),
             CurrentInput(), _session?.TypingAtPrompt == true));
+    }
 
     /// <summary>
     /// Tells the on-screen keyboard that this is somewhere to type. A terminal has no text of its own to
@@ -817,8 +825,12 @@ public sealed class TerminalView : Control
                 owner._drawnCursorX = frame.CursorX;
                 owner._drawnCursorY = frame.CursorY;
                 owner._caretInView = frame.CursorInView;
-                owner._ime?.CaretMoved();
-                if (frame.CursorBlinking) Dispatcher.UIThread.Post(owner.RestartBlink);
+                bool restart = frame.CursorBlinking;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    owner._ime?.CaretMoved();
+                    if (restart) owner.RestartBlink();
+                });
             }
 
             if (renderer.NextAnimation is TimeSpan wait) owner.ScheduleAnimationFrame(wait);
@@ -1267,10 +1279,14 @@ public sealed class TerminalView : Control
         || (e.Key == Key.Insert && e.KeyModifiers == KeyModifiers.Shift);
 
     // The keys an input method is most given to turning into a character of its own.
-    private static bool IsPunctuation(TerminalKey key) => key is
+    private static bool IsPunctuation(TerminalKey key, bool shift) => key is
         TerminalKey.Comma or TerminalKey.Period or TerminalKey.Semicolon or TerminalKey.Quote or TerminalKey.Backquote
         or TerminalKey.Minus or TerminalKey.Equal or TerminalKey.BracketLeft or TerminalKey.BracketRight
-        or TerminalKey.Backslash or TerminalKey.Slash;
+        or TerminalKey.Backslash or TerminalKey.Slash
+        or TerminalKey.IntlBackslash or TerminalKey.IntlRo or TerminalKey.IntlYen
+        or TerminalKey.NumPadAdd or TerminalKey.NumPadSubtract or TerminalKey.NumPadMultiply
+        or TerminalKey.NumPadDivide or TerminalKey.NumPadDecimal
+        || (shift && key is >= TerminalKey.Digit0 and <= TerminalKey.Digit9);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -1320,13 +1336,14 @@ public sealed class TerminalView : Control
         // Letters never did that, because a syllable being composed already keeps the keys to itself.
         // The key is read as well as the character, since a key the system has given a symbol to by way of an input
         // method comes with no symbol of its own.
-        bool punctuation = printable ? !char.IsLetterOrDigit(e.KeySymbol![0]) : known && IsPunctuation(key);
+        bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        bool punctuation = printable ? !char.IsLetterOrDigit(e.KeySymbol![0]) : known && IsPunctuation(key, shift);
 
         // Plain characters arrive through text input, which also covers IMEs and dead keys.
         // AltGr is reported as Ctrl+Alt on Windows and produces a normal character too.
         // A program that asked for every key as an escape code (Kitty keyboard flag 8) gets plain characters that way instead.
         bool everyKey = !ctrl && _session.KeyboardFlags.HasFlag(KittyKeyboardFlags.ReportAllKeys);
-        if (printable && ctrl == alt && (!everyKey || punctuation))
+        if ((printable || punctuation) && ctrl == alt && (!everyKey || punctuation))
         {
             // Its release is still reported, to a program that asked to hear of releases.
             if (known) _held.Add(key);

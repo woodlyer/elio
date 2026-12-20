@@ -270,6 +270,13 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
    - `OnSessionStarted` 会话连通瞬间自动聚焦当前活动终端；自动旁开 SFTP 文件面板时 `InsertBeside(..., activate: false)` 不再抢走终端焦点。
 5. **默认关闭终端历史命令建议（`Models.cs`）**：
    - `AppSettings.SuggestCommands` 默认值改为 `false`，避免在 `agy` / `claude` 等交互式 CLI 中输入 `/` 等斜杠命令时弹出 Elio 自己的建议浮窗挡住程序原菜单；需要时可在设置中重新勾选。
+6. **修复输入和删除时屏幕闪动（`TerminalRenderer.cs`、`TerminalView.cs`）**：
+   - **合并单帧行布局**：`BuildRow` 不再先用未着色的行调用 `LayOut` 后再被 `PaintInput` 的 `Unpaint` + 重绘覆盖，改为标记 `_dirtyRows` 并在 `PaintInput` 之后统一 `FlushDirtyRows()`，每帧对变更行最多执行一次 `LayOut`（避免输入/删除时反复销毁重建 `SKTextBlob`）。
+   - **移出渲染租约中的 IMM32 调用**：将 `DrawOperation.Render` 中同步调用的 `_ime?.CaretMoved()` 改为与 `RestartBlink()` 一起通过 `Dispatcher.UIThread.Post` 在渲染完成后执行，避免在 `ISkiaSharpApiLease` 绘制期间重入 Windows 输入法 API。
+   - **合并高频重绘请求**：`session.Changed` 通过 `_redrawPending` 原子标记去重，避免连续输入/退格回显时向 UI 队列堆积重复的 `InvalidateVisual()`。
+7. **彻底修复输入法标点重复输入（`TerminalView.cs`）**：
+   - 根因：提交 `0b5ea3c` 虽然增加了 `IsPunctuation(key)` 判断（当输入法接管标点键导致 `e.KeySymbol` 为空/`printable == false` 时仍识别为 `punctuation = true`），但下面放行到 `OnTextInput` 的条件仍写成了 `if (printable && ctrl == alt && (!everyKey || punctuation))`，导致 `printable == false` 时直接穿透并发送了原始 ASCII 标点，出现 `/？`、`,，`、`.。`。
+   - 修复：将条件改为 `if ((printable || punctuation) && ctrl == alt && (!everyKey || punctuation))`，标点键统一交给 `OnTextInput` 输出；同时将 `Shift + Digit0..9`（`！`、`￥`、`……`、`（`/`）` 等）、小键盘符号键（`+ - * / .`）和 `Intl*` 标点键一并纳入 `IsPunctuation`。
 
 ## 四、手工验收清单
 

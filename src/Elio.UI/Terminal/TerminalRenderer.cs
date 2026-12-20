@@ -57,6 +57,7 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
 
     // What each row held when it was last read, to paint the line being typed from, and to put it back when it is not wanted.
     private readonly List<TerminalCell[]> _cells = [];
+    private readonly HashSet<int> _dirtyRows = [];
     private readonly HashSet<int> _paintedRows = [];
     private string? _paintedKey;
     private readonly SKPaint _paint = new() { IsAntialias = false, Style = SKPaintStyle.Fill };
@@ -100,6 +101,7 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
 
         bool shown = ShowsCursor(frame, typingAtPrompt);
         PaintInput(frame, input, shown);
+        FlushDirtyRows();
 
         canvas.Save();
         canvas.ClipRect(new SKRect(0, 0, width, height));
@@ -378,11 +380,17 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
         if (_cells[y].Length != cells.Length) _cells[y] = new TerminalCell[cells.Length];
         cells.CopyTo(_cells[y]);
 
-        // The row is made again as the engine has it, which is not how a line being typed was painted.
+        // Defer LayOut until after PaintInput so a row being syntax-colored is rebuilt at most once per frame.
         if (_paintedRows.Remove(y)) _paintedKey = null;
+        _dirtyRows.Add(y);
+    }
 
-        // Laid out from the copy, which the highlight rules color in place before the text is turned into glyphs.
-        LayOut(_rows[y], _cells[y]);
+    private void FlushDirtyRows()
+    {
+        if (_dirtyRows.Count == 0) return;
+        foreach (int y in _dirtyRows)
+            if (y < _rows.Count && y < _cells.Count) LayOut(_rows[y], _cells[y]);
+        _dirtyRows.Clear();
     }
 
     private void LayOut(RowLayer row, Span<TerminalCell> cells)
@@ -479,6 +487,7 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
 
         foreach ((int row, TerminalCell[] cells) in changed)
         {
+            _dirtyRows.Remove(row);
             LayOut(_rows[row], cells);
             _paintedRows.Add(row);
         }
@@ -490,7 +499,7 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
         if (_paintedRows.Count > 0)
         {
             foreach (int row in _paintedRows)
-                if (row < _rows.Count && row < _cells.Count) LayOut(_rows[row], _cells[row]);
+                if (row < _rows.Count && row < _cells.Count) _dirtyRows.Add(row);
             _paintedRows.Clear();
         }
 
