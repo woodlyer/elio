@@ -492,6 +492,12 @@ public sealed class AppSettings : IVersionedFile
     /// Disable font antialiasing (SKFontEdging.Alias) on Windows for a crisp pixel-grid look like MobaXterm's NONANTIALIASED_QUALITY.
     /// </summary>
     public bool TerminalCrispPixels { get; set; } = false;
+
+    /// <summary>
+    /// Use Win32 GDI (ExtTextOutW) glyph rasterization on Windows for native hinting and embedded CJK bitmaps.
+    /// Ignored on non-Windows platforms.
+    /// </summary>
+    public bool UseWin32Gdi { get; set; } = true;
     public bool RestoreSessions { get; set; } = true;
     public bool CopyOnSelect { get; set; }
 

@@ -27,12 +27,14 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
         public readonly List<(float X, float Width, uint Color)> Backgrounds = [];
         public readonly List<(float X, float Width, uint Color)> Highlights = [];
         public readonly List<(SKTextBlob Blob, uint Color)> Text = [];
+        public readonly List<(SKImage Image, int XPx, int WidthPx, int HeightPx, uint Color)> GdiGlyphs = [];
         public readonly List<(float X, float Width, float Y, uint Color)> Lines = [];
 
         public void Clear()
         {
             foreach (var (blob, _) in Text) blob.Dispose();
             Text.Clear();
+            GdiGlyphs.Clear();
             Backgrounds.Clear();
             Highlights.Clear();
             Lines.Clear();
@@ -61,6 +63,9 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
     private readonly HashSet<int> _paintedRows = [];
     private string? _paintedKey;
     private readonly SKPaint _paint = new() { IsAntialias = false, Style = SKPaintStyle.Fill };
+    private readonly SKPaint _gdiPaint = new() { IsAntialias = false };
+    private readonly Dictionary<uint, SKColorFilter> _tintFilters = [];
+    private static readonly SKSamplingOptions NearestSampling = new(SKFilterMode.Nearest);
     private readonly SKTextBlobBuilder _builder = new();
     private ushort[] _glyphs = new ushort[256];
     private float[] _positions = new float[256];
@@ -208,11 +213,37 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
             canvas.DrawText(blob, 0, top, _paint);
         }
 
+        if (row.GdiGlyphs.Count > 0) DrawGdiGlyphs(canvas, row.GdiGlyphs, index, overrideColor: null);
+
         foreach (var (x, lineWidth, y, color) in row.Lines)
         {
             _paint.Color = Opaque(color);
             canvas.DrawRect(x, top + y, lineWidth, 1, _paint);
         }
+    }
+
+    private SKColorFilter TintFor(uint color)
+    {
+        if (!_tintFilters.TryGetValue(color, out SKColorFilter? filter))
+            _tintFilters[color] = filter = SKColorFilter.CreateBlendMode(new SKColor(color), SKBlendMode.SrcIn);
+        return filter;
+    }
+
+    private void DrawGdiGlyphs(SKCanvas canvas, List<(SKImage Image, int XPx, int WidthPx, int HeightPx, uint Color)> glyphs, int rowIndex, uint? overrideColor)
+    {
+        float scale = (float)fonts.Scale;
+        int topPx = (int)MathF.Round(rowIndex * fonts.CellHeight * scale);
+        SKMatrix current = canvas.TotalMatrix;
+        canvas.Save();
+        // Snap device-pixel translation to whole integers so 1:1 GDI bitmaps never land on fractional pixels
+        // (e.g. from a 1px rounded Border or 125%/150% DPI scaling).
+        canvas.SetMatrix(SKMatrix.CreateTranslation(MathF.Round(current.TransX), MathF.Round(current.TransY)));
+        foreach (var (image, xPx, widthPx, heightPx, color) in glyphs)
+        {
+            _gdiPaint.ColorFilter = TintFor(overrideColor ?? color);
+            canvas.DrawImage(image, new SKRect(0, 0, widthPx, heightPx), new SKRect(xPx, topPx, xPx + widthPx, topPx + heightPx), NearestSampling, _gdiPaint);
+        }
+        canvas.Restore();
     }
 
     /// <summary>Tints what a search matched on one row. The marks come ordered by row, as the rows are drawn.</summary>
@@ -338,6 +369,8 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
                 canvas.ClipRect(cell);
                 _paint.Color = Opaque(text);
                 foreach (var (blob, _) in _rows[frame.CursorY].Text) canvas.DrawText(blob, 0, y, _paint);
+                if (_rows[frame.CursorY].GdiGlyphs.Count > 0)
+                    DrawGdiGlyphs(canvas, _rows[frame.CursorY].GdiGlyphs, frame.CursorY, overrideColor: 0xFF000000u | text);
                 canvas.Restore();
                 break;
         }
@@ -619,6 +652,13 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
                 continue;
             }
 
+            if (OperatingSystem.IsWindows() && fonts.GdiCache is GdiGlyphCache gdi && gdi.TryGetGlyph(cell.Codepoint, bold, italic, out var gdiGlyph))
+            {
+                FlushBlob();
+                row.GdiGlyphs.Add((gdiGlyph.Image, (x * gdi.CellWidthPx) + gdiGlyph.OffsetX, gdiGlyph.WidthPx, gdiGlyph.HeightPx, color));
+                continue;
+            }
+
             if (blobOpen && color != blobColor) FlushBlob();
             // Ligatures only form between neighbouring cells.
             if (runFont != font || (ligatures && x != lastColumn + 1)) FlushRun();
@@ -682,6 +722,9 @@ internal sealed class TerminalRenderer(TerminalFonts fonts, bool ligatures, IRea
         foreach (var (_, image) in _imageCache.Values) image.Dispose();
         _imageCache.Clear();
         _imagePaint.Dispose();
+        _gdiPaint.Dispose();
+        foreach (SKColorFilter filter in _tintFilters.Values) filter.Dispose();
+        _tintFilters.Clear();
         _paint.Dispose();
         _builder.Dispose();
     }

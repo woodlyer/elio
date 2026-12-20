@@ -886,6 +886,7 @@ public sealed partial class DialogHost : Panel
         double scaleXBefore = settings.TerminalFontScaleX;
         bool boldBefore = settings.BoldAsFont;
         bool crispBefore = settings.TerminalCrispPixels;
+        bool gdiBefore = settings.UseWin32Gdi;
 
         bool saved = await Enqueue(false, result => BuildSettingsDialog(settings, result));
         if (saved) return true;
@@ -896,6 +897,7 @@ public sealed partial class DialogHost : Panel
         settings.TerminalFontScaleX = scaleXBefore;
         settings.BoldAsFont = boldBefore;
         settings.TerminalCrispPixels = crispBefore;
+        settings.UseWin32Gdi = gdiBefore;
         AppServices.PreviewSettings();
         return false;
     }
@@ -957,6 +959,30 @@ public sealed partial class DialogHost : Panel
         {
             settings.TerminalCrispPixels = crispPixels.IsChecked == true;
             AppServices.PreviewSettings();
+        };
+        CheckBox useGdi = Check(L.T("Use Windows GDI text rendering"), settings.UseWin32Gdi, "use-gdi");
+        useGdi.IsVisible = OperatingSystem.IsWindows();
+        useGdi.IsCheckedChanged += (_, _) =>
+        {
+            settings.UseWin32Gdi = useGdi.IsChecked == true;
+            AppServices.PreviewSettings();
+        };
+        Button resetDisplay = MakeButton(L.T("Reset display defaults"), primary: false);
+        resetDisplay.Tag = "reset-display";
+        resetDisplay.Click += (_, _) =>
+        {
+            var defaults = new AppSettings();
+            int defaultFontIndex = fontNames.FindIndex(one => string.Equals(one, defaults.TerminalFont, StringComparison.OrdinalIgnoreCase));
+            font.SelectedIndex = Math.Max(0, defaultFontIndex);
+            sizeSlider.Value = defaults.FontSize;
+            lineSlider.Value = defaults.TerminalLineSpacing;
+            letterSlider.Value = defaults.TerminalLetterSpacing;
+            scaleXSlider.Value = defaults.TerminalFontScaleX;
+            ligatures.IsChecked = defaults.Ligatures;
+            boldAsFont.IsChecked = defaults.BoldAsFont;
+            crispPixels.IsChecked = defaults.TerminalCrispPixels;
+            useGdi.IsChecked = defaults.UseWin32Gdi;
+            Preview();
         };
         CheckBox restore = Check(L.T("Restore tabs at startup"), settings.RestoreSessions, "restore");
         CheckBox copy = Check(L.T("Copy on select"), settings.CopyOnSelect, "copy");
@@ -1047,6 +1073,7 @@ public sealed partial class DialogHost : Panel
             settings.Ligatures = ligatures.IsChecked == true;
             settings.BoldAsFont = boldAsFont.IsChecked == true;
             settings.TerminalCrispPixels = crispPixels.IsChecked == true;
+            settings.UseWin32Gdi = useGdi.IsChecked == true;
             settings.RestoreSessions = restore.IsChecked == true;
             settings.CopyOnSelect = copy.IsChecked == true;
             settings.OpenFilesWithSsh = filesBeside.IsChecked == true;
@@ -1082,7 +1109,7 @@ public sealed partial class DialogHost : Panel
         };
         cancel.Click += (_, _) => result.TrySetResult(false);
 
-        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), Field(L.T("Terminal font"), font), sizeRow, lineRow, letterRow, scaleXRow, paneStatus, light, simple, ligatures, boldAsFont, crispPixels, restore, updates, copy, paste, filesBeside, remoteOnly, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Syntax highlighting"), syntax), Field(L.T("Text to highlight as well (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
+        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), Field(L.T("Terminal font"), font), sizeRow, lineRow, letterRow, scaleXRow, paneStatus, light, simple, ligatures, boldAsFont, crispPixels, useGdi, restore, updates, copy, paste, filesBeside, remoteOnly, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Syntax highlighting"), syntax), Field(L.T("Text to highlight as well (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, resetDisplay, cancel, save);
     }
 
     /// <summary>

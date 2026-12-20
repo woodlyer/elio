@@ -4,7 +4,7 @@
 「更像 MobaXterm、但界面更简单」的中文向终端客户端。上游代码一行未删，只在上面加功能，方便随时跟上游合并。
 
 - 远端：`upstream` → `https://github.com/localtonet/elio.git`（完整历史已 fetch，可直接 merge）
-- 工作分支：`feat/windows-portable`（基于 `main`，承接 `local/terminal-polish`）
+- 工作分支：`feat/gdi-glyph-atlas`（基于 `feat/windows-portable`，承接 `local/terminal-polish`）
 - 目标平台：当前**仅面向 Windows 平台（`win-x64` / `src/Elio.Desktop`）**开发与维护，不再适配 macOS / Linux / iOS / Android
 - 基线提交：`089370a`（upstream/main）
 
@@ -277,6 +277,16 @@ dotnet publish src/Elio.Desktop/Elio.Desktop.csproj -c Release -r win-x64 -p:Ver
 7. **彻底修复输入法标点重复输入（`TerminalView.cs`）**：
    - 根因：提交 `0b5ea3c` 虽然增加了 `IsPunctuation(key)` 判断（当输入法接管标点键导致 `e.KeySymbol` 为空/`printable == false` 时仍识别为 `punctuation = true`），但下面放行到 `OnTextInput` 的条件仍写成了 `if (printable && ctrl == alt && (!everyKey || punctuation))`，导致 `printable == false` 时直接穿透并发送了原始 ASCII 标点，出现 `/？`、`,，`、`.。`。
    - 修复：将条件改为 `if ((printable || punctuation) && ctrl == alt && (!everyKey || punctuation))`，标点键统一交给 `OnTextInput` 输出；同时将 `Shift + Digit0..9`（`！`、`￥`、`……`、`（`/`）` 等）、小键盘符号键（`+ - * / .`）和 `Intl*` 标点键一并纳入 `IsPunctuation`。
+
+### 提交 16：Windows GDI 字形图集渲染（`feat/gdi-glyph-atlas`）
+
+- 新增 `src/Elio.UI/Terminal/GdiGlyphCache.cs`（仅 Windows 生效，Linux/macOS 继续走 Skia）：
+  - 通过 `AddFontMemResourceEx` 将内置字体（`DejaVu Sans Mono`、`JetBrains Mono` 各字重）临时注册给 Win32 GDI（不写系统字体目录，进程退出自动释放）。
+  - 使用 Win32 GDI `ExtTextOutW` + `CreateDIBSection` 将英文与汉字（`NSimSun`）光栅化为 1:1 物理像素位图缓存，并配合「像素锐利模式」切换 `NONANTIALIASED_QUALITY (3)` / `ANTIALIASED_QUALITY (4)`。
+  - **实测修正汉字方正度与间距**：为 `NSimSun` 显式传入 `cWidth = _cellWidthPx`（实测 `h=13` 时，`w=0` 下「你」仅 11px 墨宽/5px 空隙，`w=8` 下达 14px 墨宽、正好填满 16px 双格且方正紧凑），并独立计算 `_cjkVerticalOffsetPx` 与英文行垂直居中对齐。
+  - `TerminalRenderer` 以最近邻采样（`SKFilterMode.Nearest`）+ `SKColorFilter` 着色贴图，并将 `canvas.TotalMatrix` 平移量对齐到整数物理像素（消除边框或分数 DPI 引起的 0.5px 偏移）；缺失字形（箭头、制表符、Emoji 等）和复合字簇自动回落给 Skia `SKTextBlob`，不丢任何字符。
+- `AppSettings.UseWin32Gdi`（默认 `true`，设置面板提供「使用 Windows GDI 渲染文字（MobaXterm 同款锐利字体）」开关，支持实时预览与取消回滚）。
+- 设置面板新增「**恢复默认显示设置**」按钮，一键将字体、字号、行距、字距、字宽比例、连字、粗体字形、像素锐利模式、Windows GDI 渲染重置为 `new AppSettings()` 默认值并实时预览（点取消仍可回滚）。
 
 ## 四、手工验收清单
 

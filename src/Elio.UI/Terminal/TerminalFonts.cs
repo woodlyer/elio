@@ -30,7 +30,7 @@ internal sealed class TerminalFonts
     };
 
     private static readonly Dictionary<string, SKTypeface[]> Loaded = [];
-    private static readonly Dictionary<(string, double, double, double, double, double, bool), TerminalFonts> Cache = [];
+    private static readonly Dictionary<(string, double, double, double, double, double, bool, bool), TerminalFonts> Cache = [];
 
     private readonly float _size;
     private readonly float _lineSpacing;
@@ -38,6 +38,7 @@ internal sealed class TerminalFonts
     private readonly float _scaleX;
     private readonly bool _crispPixels;
     private readonly string _family;
+    internal object? GdiCache { get; }
     private readonly SKFont[] _styles = new SKFont[4];
     private readonly Dictionary<ulong, (SKFont Font, ushort Glyph)> _glyphs = [];
     private readonly Dictionary<string, SKFont?> _fallbacks = [];
@@ -58,19 +59,20 @@ internal sealed class TerminalFonts
     /// <param name="lineSpacing">Extra pixels between two lines, on top of what the font's own metrics ask for.</param>
     /// <param name="letterSpacing">Extra pixels after each character. Small values keep a grid of characters lined up;</param>
     /// <param name="family">The font's family name, from <see cref="Bundled"/> or from the computer. Null is the first of them.</param>
-    public static TerminalFonts For(double scale, double size, double lineSpacing = 0, double letterSpacing = 0, string? family = null, double scaleX = 1.0, bool crispPixels = false)
+    public static TerminalFonts For(double scale, double size, double lineSpacing = 0, double letterSpacing = 0, string? family = null, double scaleX = 1.0, bool crispPixels = false, bool useGdi = false)
     {
         string name = string.IsNullOrWhiteSpace(family) ? JetBrains : family.Trim();
         double clampedScaleX = Math.Clamp(scaleX <= 0 ? 1.0 : scaleX, 0.75, 1.5);
+        bool gdi = useGdi && OperatingSystem.IsWindows();
         lock (Cache)
         {
-            var key = (name, scale, size, lineSpacing, letterSpacing, clampedScaleX, crispPixels);
-            if (!Cache.TryGetValue(key, out TerminalFonts? fonts)) Cache[key] = fonts = new TerminalFonts(scale, (float)size, (float)lineSpacing, (float)letterSpacing, name, (float)clampedScaleX, crispPixels);
+            var key = (name, scale, size, lineSpacing, letterSpacing, clampedScaleX, crispPixels, gdi);
+            if (!Cache.TryGetValue(key, out TerminalFonts? fonts)) Cache[key] = fonts = new TerminalFonts(scale, (float)size, (float)lineSpacing, (float)letterSpacing, name, (float)clampedScaleX, crispPixels, gdi);
             return fonts;
         }
     }
 
-    private TerminalFonts(double scale, float size, float lineSpacing, float letterSpacing, string family, float scaleX, bool crispPixels)
+    private TerminalFonts(double scale, float size, float lineSpacing, float letterSpacing, string family, float scaleX, bool crispPixels, bool useGdi)
     {
         Scale = scale;
         _size = size;
@@ -87,8 +89,19 @@ internal sealed class TerminalFonts
         SKFont regular = _styles[0];
         regular.GetFontMetrics(out SKFontMetrics metrics);
         float deviceScale = (float)scale;
-        CellWidth = MathF.Max(1, MathF.Round((regular.MeasureText("M") + letterSpacing) * deviceScale) / deviceScale);
-        CellHeight = MathF.Max(1, MathF.Ceiling(((metrics.Descent - metrics.Ascent) + lineSpacing) * deviceScale) / deviceScale);
+
+        if (useGdi && OperatingSystem.IsWindows())
+        {
+            var gdi = new GdiGlyphCache(family, scale, size, lineSpacing, letterSpacing, crispPixels);
+            GdiCache = gdi;
+            CellWidth = gdi.CellWidthPx / deviceScale;
+            CellHeight = gdi.CellHeightPx / deviceScale;
+        }
+        else
+        {
+            CellWidth = MathF.Max(1, MathF.Round((regular.MeasureText("M") + letterSpacing) * deviceScale) / deviceScale);
+            CellHeight = MathF.Max(1, MathF.Ceiling(((metrics.Descent - metrics.Ascent) + lineSpacing) * deviceScale) / deviceScale);
+        }
 
         // Extra height is split evenly above and below the text, so a line sits in the middle of its cell
         // rather than at the top of a taller one. Without any the baseline is where the font puts it.
