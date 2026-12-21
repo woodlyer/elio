@@ -1180,5 +1180,7 @@
   "Session stopped": "会话已停止",
   "Press {0} to exit tab": "按 {0} 关闭标签页",
   "Press {0} to restart session": "按 {0} 重新连接会话",
-  "Restart Elio for the new language to take effect.": "重启 Elio 后新语言生效。"
+  "Restart Elio for the new language to take effect.": "重启 Elio 后新语言生效。",
+  "Switch tab": "切换标签页",
+  "No open tabs": "暂无打开的标签页"
 }

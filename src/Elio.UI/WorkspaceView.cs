@@ -697,7 +697,7 @@ public sealed partial class WorkspaceView : UserControl
     private readonly DialogHost _dialogs;
     private readonly List<WorkspaceTab> _tabs = [];
     private readonly TabStripPanel _tabStrip = new() { SmallestTabWidth = AppServices.MobileLayout ? 56 : 44 };
-    private Button _sidebarToggle = null!;
+    private Button _tabListButton = null!;
     private readonly Border _tabTrack;
     private readonly Panel _content = new();
     private readonly TextBlock _empty = new() { Text = AppServices.MobileLayout ? L.T("Tap a server in the list to connect.") : L.T("Double-click a server on the left to connect."), Foreground = ElioColors.TextMuted, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
@@ -774,12 +774,11 @@ public sealed partial class WorkspaceView : UserControl
             VerticalAlignment = VerticalAlignment.Center,
             Child = _tabStrip,
         };
-        // The two things the window can be without, within reach of the mouse: the list of servers, and the files of
-        // the server in front. They sit in the bar with the tabs, so they are there whether or not the list is.
-        _sidebarToggle = ElioStyle.IconButton(ElioStyle.Icon(ElioStyle.IconMenu, ElioColors.TextMuted), L.T("Show or hide the server list"), 26);
-        _sidebarToggle.Tag = "sidebar-toggle";
-        _sidebarToggle.Focusable = false;
-        _sidebarToggle.Click += (_, _) => RunCommand?.Invoke("toggle-sidebar");
+        _tabListButton = ElioStyle.IconButton(ElioStyle.Icon(ElioStyle.IconMenu, ElioColors.TextMuted), L.T("Switch tab"), 26);
+        _tabListButton.Tag = "tab-list-button";
+        _tabListButton.Focusable = false;
+        _tabListButton.VerticalAlignment = VerticalAlignment.Center;
+        _tabListButton.Click += (_, _) => ShowTabListMenu();
 
         Button newTabButton = ElioStyle.IconButton(ElioStyle.Icon(ElioStyle.IconPlus, ElioColors.TextMuted, 13, 1.8), L.T("New tab"), 26);
         newTabButton.Tag = "new-tab-button";
@@ -798,8 +797,8 @@ public sealed partial class WorkspaceView : UserControl
         var bar = new DockPanel();
         if (!AppServices.MobileLayout)
         {
-            DockPanel.SetDock(_sidebarToggle, Dock.Left);
-            bar.Children.Add(_sidebarToggle);
+            DockPanel.SetDock(_tabListButton, Dock.Right);
+            bar.Children.Add(_tabListButton);
         }
         bar.Children.Add(tabRow);
 
@@ -1071,7 +1070,17 @@ public sealed partial class WorkspaceView : UserControl
 
     private void OnShortcut(object? sender, KeyEventArgs e)
     {
-        if (_dialogs.IsVisible || !_shortcuts.Process(e, out string? action)) return;
+        if (_dialogs.IsVisible) return;
+
+        // Also allow Ctrl+Alt+Left / Ctrl+Alt+Right to step across tabs alongside Ctrl+Tab / Ctrl+Shift+Tab.
+        if (e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Alt) && e.Key is Key.Left or Key.Right)
+        {
+            Cycle(e.Key == Key.Right ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+
+        if (!_shortcuts.Process(e, out string? action)) return;
 
         e.Handled = true;
         if (action is null) return;
@@ -2897,6 +2906,27 @@ public sealed partial class WorkspaceView : UserControl
         tab.Active = pane;
         UpdateActiveFrame(tab);
         RebuildTabStrip();
+    }
+
+    private void ShowTabListMenu()
+    {
+        var flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
+        if (_tabs.Count == 0)
+        {
+            flyout.Items.Add(new MenuItem { Header = L.T("No open tabs"), IsEnabled = false });
+        }
+        else
+        {
+            for (int i = 0; i < _tabs.Count; i++)
+            {
+                WorkspaceTab tab = _tabs[i];
+                string mark = tab == _current ? "✓ " : "   ";
+                var item = new MenuItem { Header = $"{mark}{i + 1}. {tab.Label}" };
+                item.Click += (_, _) => Select(tab);
+                flyout.Items.Add(item);
+            }
+        }
+        flyout.ShowAt(_tabListButton);
     }
 
     private void RebuildTabStrip()
