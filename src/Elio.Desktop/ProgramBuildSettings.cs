@@ -13,6 +13,6 @@ public static class ProgramBuildSettings
     public static bool PreserveDataBesideTheProgram = true;
 #else
     /// <summary>Whether this build keeps its data beside it rather than under the current user.</summary>
-    public static bool PreserveDataBesideTheProgram = false;
+    public static bool PreserveDataBesideTheProgram = true;
 #endif
 }

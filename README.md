@@ -2,6 +2,17 @@
 
 <h1 align="center">Elio</h1>
 
+> **开发约定 / Target Platform Note:** 本项目当前**仅面向 Windows 平台（`win-x64` / `src/Elio.Desktop`）**进行开发、构建与功能演进，不再维护或适配 macOS、Linux、iOS、Android 等其他平台。
+> - 开发运行：`dotnet run --project src/Elio.Desktop`
+> - 测试验证：`dotnet test tests/Elio.Tests`
+> - 发布打包：`dotnet publish src/Elio.Desktop -c Release -r win-x64 -o publish`
+>
+> **本地改造摘要（详情见 [docs/local-changes.zh.md](docs/local-changes.zh.md)）：**
+> - **默认绿色便携模式**：所有配置、服务器库、日志（`data\logs`）、下载（`data\downloads`）与插件统一存放在 `elio.exe` 同级的 `data\` 目录，方便随处复制。
+> - **Windows GDI 字形图集渲染（`feat/gdi-glyph-atlas`）**：通过 `ExtTextOutW` + Skia 最近邻 1:1 像素对齐贴图，内置字体由 `AddFontMemResourceEx` 内存加载，汉字（`NSimSun`）自动按双格宽度 `cWidth` 方正紧凑排版，缺失字形自动回落 Skia（Linux/macOS 不受影响）。
+> - **显示与排版选项**：对齐 MobaXterm 默认 `BoldAsFont=0`（粗体不换粗体字形）；提供「使用 Windows GDI 渲染文字」「像素锐利模式（关闭抗锯齿）」「字宽比例」「负行距/负字距」滑杆及实时预览；设置底部固定「**恢复默认显示设置**」按钮一键归零对比。
+> - **交互与输入修复**：修复 Windows 中文输入法下 `Alt+F4` 不关闭窗口、启动/切页/连通后自动聚焦终端光标、合并单帧布局消除输入/删除闪动、彻底修复中文输入法标点重复输入（含 `Shift+数字` 与小键盘符号键），并默认关闭终端历史命令建议以避免遮挡 `agy`/`claude` 等 CLI 菜单。
+
 **A fast, free and open-source terminal and SSH client for Windows, macOS, Linux, iOS and Android.**
 
 Elio is one native app on every platform. There is no Electron and no web view inside it: the terminal is drawn straight to the GPU, starts in a fraction of a second and stays responsive while a server floods it with output. Your servers, keys and snippets follow you between devices with end-to-end encrypted sync, and computers behind a router or firewall are one click away without opening a port.

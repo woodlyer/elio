@@ -29,9 +29,9 @@ public readonly record struct HighlightStyle(Regex Pattern, uint Foreground, uin
 }
 
 /// <summary>How a terminal looks and reacts.</summary>
-public sealed record TerminalAppearance(double FontSize, double LineSpacing, double LetterSpacing, string Font, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<HighlightStyle> Highlights)
+public sealed record TerminalAppearance(double FontSize, double LineSpacing, double LetterSpacing, string Font, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<HighlightStyle> Highlights, bool BoldAsFont = false, double FontScaleX = 1.0, bool CrispPixels = false, bool UseWin32Gdi = false)
 {
-    public static TerminalAppearance Default { get; } = new(13, 0, 0, "DejaVu Sans Mono", true, TerminalTheme.Default, false, false, []);
+    public static TerminalAppearance Default { get; } = new(13, 0, 0, "DejaVu Sans Mono", true, TerminalTheme.Default, false, false, [], false, 1.0, false, false);
 }
 
 /// <summary>Opens a connection for a terminal of the given size.</summary>
@@ -69,6 +69,7 @@ public sealed class TerminalView : Control
     private bool _scrolling;
     private TerminalMods _stickyMods;
     private int _animationScheduled;
+    private int _redrawPending;
     private bool _touching;
     private bool _touchMoved;
 
@@ -649,7 +650,11 @@ public sealed class TerminalView : Control
         {
             ITerminalTransport transport = await connector(size.Columns, size.Rows, CancellationToken.None);
             var session = new TerminalSession(transport, size.Columns, size.Rows, _appearance.Theme);
-            session.Changed += () => Dispatcher.UIThread.Post(InvalidateVisual, DispatcherPriority.Render);
+            session.Changed += () =>
+            {
+                if (Interlocked.Exchange(ref _redrawPending, 1) == 0)
+                    Dispatcher.UIThread.Post(InvalidateVisual, DispatcherPriority.Render);
+            };
             session.Ended += () => Dispatcher.UIThread.Post(() =>
             {
                 // A session replaced by a reconnect has nothing left to report.
@@ -691,7 +696,7 @@ public sealed class TerminalView : Control
     private void CreateRenderer()
     {
         double scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        _renderer = new TerminalRenderer(TerminalFonts.For(scale, _appearance.FontSize, _appearance.LineSpacing, _appearance.LetterSpacing, _appearance.Font), _appearance.Ligatures, _appearance.Highlights, _appearance.Theme.SelectionBackground);
+        _renderer = new TerminalRenderer(TerminalFonts.For(scale, _appearance.FontSize, _appearance.LineSpacing, _appearance.LetterSpacing, _appearance.Font, _appearance.FontScaleX, _appearance.CrispPixels, _appearance.UseWin32Gdi), _appearance.Ligatures, _appearance.Highlights, _appearance.Theme.SelectionBackground, _appearance.BoldAsFont);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -717,11 +722,14 @@ public sealed class TerminalView : Control
         GridChanged?.Invoke();
     }
 
-    public override void Render(DrawingContext context) =>
+    public override void Render(DrawingContext context)
+    {
+        Volatile.Write(ref _redrawPending, 0);
         context.Custom(new DrawOperation(this, new Rect(Bounds.Size), IsFocused, _cursorOn,
             // The dimmed suggestion is nothing anyone asked for while a syllable is still being put together.
             IsFocused && _composing is null ? SuggestedRest() : NoSuggestion(),
             CurrentInput(), _session?.TypingAtPrompt == true));
+    }
 
     /// <summary>
     /// Tells the on-screen keyboard that this is somewhere to type. A terminal has no text of its own to
@@ -1282,10 +1290,14 @@ public sealed class TerminalView : Control
         || (e.Key == Key.Insert && e.KeyModifiers == KeyModifiers.Shift);
 
     // The keys an input method is most given to turning into a character of its own.
-    private static bool IsPunctuation(TerminalKey key) => key is
+    private static bool IsPunctuation(TerminalKey key, bool shift) => key is
         TerminalKey.Comma or TerminalKey.Period or TerminalKey.Semicolon or TerminalKey.Quote or TerminalKey.Backquote
         or TerminalKey.Minus or TerminalKey.Equal or TerminalKey.BracketLeft or TerminalKey.BracketRight
-        or TerminalKey.Backslash or TerminalKey.Slash;
+        or TerminalKey.Backslash or TerminalKey.Slash
+        or TerminalKey.IntlBackslash or TerminalKey.IntlRo or TerminalKey.IntlYen
+        or TerminalKey.NumPadAdd or TerminalKey.NumPadSubtract or TerminalKey.NumPadMultiply
+        or TerminalKey.NumPadDivide or TerminalKey.NumPadDecimal
+        || (shift && key is >= TerminalKey.Digit0 and <= TerminalKey.Digit9);
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -1302,6 +1314,14 @@ public sealed class TerminalView : Control
         }
 
         if (_session is null) return;
+
+        // Let the operating system / window close shortcut pass through without sending an escape sequence to the shell.
+        if (OperatingSystem.IsWindows()
+            && (e.Key == Key.F4 || e.PhysicalKey == PhysicalKey.F4)
+            && e.KeyModifiers.HasFlag(KeyModifiers.Alt)
+            && !e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            return;
+
         RestartBlink();
 
         if (IsCopy(e))
@@ -1328,7 +1348,8 @@ public sealed class TerminalView : Control
         // Letters never did that, because a syllable being composed already keeps the keys to itself.
         // The key is read as well as the character, since a key the system has given a symbol to by way of an input
         // method comes with no symbol of its own.
-        bool punctuation = printable ? !char.IsLetterOrDigit(e.KeySymbol![0]) : known && IsPunctuation(key);
+        bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        bool punctuation = printable ? !char.IsLetterOrDigit(e.KeySymbol![0]) : known && IsPunctuation(key, shift);
 
         // Plain characters arrive through text input, which also covers IMEs and dead keys.
         // AltGr is reported as Ctrl+Alt on Windows and produces a normal character too.

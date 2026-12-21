@@ -62,6 +62,7 @@ internal static partial class Program
         App.WindowOpened += window =>
         {
             window.Icon = AppIcon.Create();
+            if (OperatingSystem.IsWindows()) AttachAltF4Close(window);
             if (main is not null) return;
 
             main = window;
@@ -91,6 +92,31 @@ internal static partial class Program
         };
 
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    private static void AttachAltF4Close(Window window)
+    {
+        window.Opened += (_, _) =>
+        {
+            Win32Properties.AddWndProcHookCallback(window, (nint _, uint message, nint wParam, nint lParam, ref bool handled) =>
+            {
+                const uint WmSysKeyDown = 0x0104;
+                const nint VkF4 = 0x73;
+                const nint VkProcessKey = 0xE5;
+                const int ScanF4 = 0x3E;
+
+                bool altDown = ((long)lParam & (1L << 29)) != 0;
+                int scanCode = (int)(((long)lParam >> 16) & 0xFF);
+                if (message == WmSysKeyDown && altDown && (wParam == VkF4 || (wParam == VkProcessKey && scanCode == ScanF4)))
+                {
+                    handled = true;
+                    Dispatcher.UIThread.Post(window.Close);
+                    return 0;
+                }
+
+                return 0;
+            });
+        };
     }
 
     private static void ComeForward(Window window)

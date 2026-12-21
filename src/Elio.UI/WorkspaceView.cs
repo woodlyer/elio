@@ -166,7 +166,15 @@ public sealed class TerminalPane : ContentPane
     /// <summary>What the running program last said about its progress, to tell a task ending from one never started.</summary>
     internal ProgressState LastProgress { get; set; }
 
-    internal override void FocusContent() => View.Focus();
+    internal override void FocusContent()
+    {
+        View.Focus();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (View.IsEffectivelyVisible && Owner?.CurrentTab == Tab && Tab?.Active == this)
+                View.Focus();
+        }, DispatcherPriority.Input);
+    }
 
     internal override async Task ShutAsync()
     {
@@ -1528,7 +1536,7 @@ public sealed partial class WorkspaceView : UserControl
         return pane;
     }
 
-    private void InsertBeside(WorkspaceTab tab, ContentPane added, Orientation orientation)
+    private void InsertBeside(WorkspaceTab tab, ContentPane added, Orientation orientation, bool activate = true)
     {
         ContentPane existing = tab.Active;
         added.Tab = tab;
@@ -1539,7 +1547,7 @@ public sealed partial class WorkspaceView : UserControl
         ReplaceChild(tab, existing, split);
         existing.Parent = split;
         added.Parent = split;
-        tab.Active = added;
+        if (activate) tab.Active = added;
         RebuildVisual(tab);
         ShareEvenly(split);
         ShowCurrent();
@@ -2135,6 +2143,8 @@ public sealed partial class WorkspaceView : UserControl
         pane.Note = null;
         pane.LastProgress = ProgressState.None;
         UpdateBar(pane);
+        if (!AppServices.MobileLayout && pane.Owner.CurrentTab == pane.Tab && pane.Tab.Active == pane)
+            pane.FocusContent();
 
         // These arrive on the thread output is read on. The pane may have moved to another window by then.
         session.Bell += () => Dispatcher.UIThread.Post(() => pane.Owner.OnAttention(pane, null));
@@ -2300,7 +2310,7 @@ public sealed partial class WorkspaceView : UserControl
             // The user may have opened one, or closed the tab, while the password was being sorted out.
             if (!_tabs.Contains(tab) || tab.AllPanes.Any(other => other is FilesPane)) return;
 
-            InsertBeside(tab, CreateFilesPane(host, interactive: false), Orientation.Horizontal);
+            InsertBeside(tab, CreateFilesPane(host, interactive: false), Orientation.Horizontal, activate: false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

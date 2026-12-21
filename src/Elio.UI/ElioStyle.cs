@@ -34,7 +34,7 @@ internal static class ElioStyle
     /// </summary>
     public static readonly FontFamily CodeFont = new("fonts:ElioMono#JetBrains Mono, Consolas, Menlo, DejaVu Sans Mono, Liberation Mono, Roboto Mono, monospace");
 
-    public static readonly FontFamily Font = new("Inter, Segoe UI Variable Text, Segoe UI, -apple-system, San Francisco, Helvetica Neue, Ubuntu, sans-serif");
+    public static readonly FontFamily Font = new("Inter, Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Microsoft YaHei, -apple-system, San Francisco, Helvetica Neue, Ubuntu, sans-serif");
 
     public static readonly BoxShadows DialogShadow = new(
         new BoxShadow { OffsetY = 18, Blur = 48, Color = ElioColors.Shadow },

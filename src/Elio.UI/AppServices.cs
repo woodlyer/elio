@@ -182,7 +182,11 @@ public static class AppServices
         TerminalTheme.Named(Settings.FollowSystemTheme && !SystemIsDark ? Settings.LightTheme : Settings.Theme),
         Settings.CopyOnSelect,
         Settings.RightClickPaste,
-        _highlights ??= CompileHighlights());
+        _highlights ??= CompileHighlights(),
+        Settings.BoldAsFont,
+        Settings.TerminalFontScaleX,
+        Settings.TerminalCrispPixels,
+        Settings.UseWin32Gdi);
 
     /// <summary>Whether the operating system is set to dark. True where that cannot be told, since dark is Elio's own look.</summary>
     public static bool SystemIsDark =>

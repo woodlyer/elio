@@ -182,23 +182,22 @@ public static class ElioPaths
 
     /// <summary>Whether everything is being kept beside the program.</summary>
     public static bool IsPortable =>
-        Environment.GetEnvironmentVariable("ELIO_DATA_DIR") is not { Length: > 0 } && CustomDirectory is not null;
+        Environment.GetEnvironmentVariable("ELIO_DATA_DIR") is not { Length: > 0 } && (CustomDirectory is not null || KeptBesideTheProgram);
 
     /// <summary>
     /// Where settings and everything else the program keeps live, one folder for all of it.
     /// </summary>
     /// <remarks>
-    /// A copy of the program that was built with <c>-p:PortableMode=true</c> keeps it beside itself, in the folder
-    /// named <c>ElioPortable</c> there: a copy carried on a USB drive takes its servers, its keys and its settings
-    /// with it. A build that was not told otherwise uses the folder the current user's data is kept in, which is
-    /// what the program has always done.
+    /// A copy of the program that keeps its data beside itself stores everything in the <c>data</c> folder next to
+    /// the executable (or <c>ElioPortable</c> if that folder already exists): a copy carried on a USB drive or moved
+    /// between folders takes its servers, its keys and its settings with it.
     /// </remarks>
     public static string DataDirectory
     {
         get
         {
             if (CustomDirectory is string custom) return custom;
-            return KeptBesideTheProgram ? Path.Combine(AppContext.BaseDirectory, PortableFolderNames[1])
+            return KeptBesideTheProgram ? Path.Combine(AppContext.BaseDirectory, PortableFolder)
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Elio");
         }
     }
@@ -216,10 +215,10 @@ public static class ElioPaths
             ? Path.Combine(DataDirectory, "downloads")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
 
-    /// <summary>Where saved terminal output goes. Under Documents, because people go looking for these.</summary>
+    /// <summary>Where saved terminal output goes. Kept inside data/logs in portable mode.</summary>
     public static string LogDirectory =>
-        CustomDirectory is string custom
-            ? Path.Combine(custom, "logs")
+        CustomDirectory is string custom || KeptBesideTheProgram
+            ? Path.Combine(DataDirectory, "logs")
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Elio", "logs");
 }
 

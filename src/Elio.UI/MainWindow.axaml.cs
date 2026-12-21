@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 
 namespace Elio.UI;
 
@@ -17,10 +19,34 @@ public partial class MainWindow : Window
         ShowBackdrop();
         Content = View;
         View.Workspace.DetachTab = MoveToNewWindow;
-        Activated += (_, _) => AppServices.Sync.OnActivated();
+        Activated += (_, _) =>
+        {
+            AppServices.Sync.OnActivated();
+            if (View.Workspace.CurrentTab is not null && FocusManager?.GetFocusedElement() is null)
+                View.Workspace.FocusActive();
+        };
 
-        // Otherwise the search box takes the focus, and its ring is the first thing anyone sees.
-        Opened += (_, _) => FocusManager?.Focus(null);
+        // Give keyboard focus straight to the active terminal when tabs were restored; otherwise clear focus so
+        // the search box does not show a focus ring on the welcome screen.
+        Opened += (_, _) =>
+        {
+            if (View.Workspace.CurrentTab is not null) View.Workspace.FocusActive();
+            else FocusManager?.Focus(null);
+        };
+
+        if (OperatingSystem.IsWindows())
+        {
+            AddHandler(KeyDownEvent, (_, e) =>
+            {
+                if ((e.Key == Key.F4 || e.PhysicalKey == PhysicalKey.F4)
+                    && e.KeyModifiers.HasFlag(KeyModifiers.Alt)
+                    && !e.KeyModifiers.HasFlag(KeyModifiers.Control))
+                {
+                    e.Handled = true;
+                    Close();
+                }
+            }, RoutingStrategies.Tunnel);
+        }
     }
 
     protected override void OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs change)

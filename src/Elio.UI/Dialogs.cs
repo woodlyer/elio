@@ -1132,6 +1132,10 @@ public sealed partial class DialogHost : Panel
         double sizeBefore = settings.FontSize;
         double lineBefore = settings.TerminalLineSpacing;
         double letterBefore = settings.TerminalLetterSpacing;
+        double scaleXBefore = settings.TerminalFontScaleX;
+        bool boldBefore = settings.BoldAsFont;
+        bool crispBefore = settings.TerminalCrispPixels;
+        bool gdiBefore = settings.UseWin32Gdi;
 
         bool saved = await Enqueue(false, result => BuildSettingsDialog(settings, result));
         if (saved) return true;
@@ -1139,6 +1143,10 @@ public sealed partial class DialogHost : Panel
         settings.FontSize = sizeBefore;
         settings.TerminalLineSpacing = lineBefore;
         settings.TerminalLetterSpacing = letterBefore;
+        settings.TerminalFontScaleX = scaleXBefore;
+        settings.BoldAsFont = boldBefore;
+        settings.TerminalCrispPixels = crispBefore;
+        settings.UseWin32Gdi = gdiBefore;
         AppServices.PreviewSettings();
         return false;
     }
@@ -1157,6 +1165,7 @@ public sealed partial class DialogHost : Panel
         Slider sizeSlider = new();
         Slider lineSlider = new();
         Slider letterSlider = new();
+        Slider scaleXSlider = new();
 
         // The two fonts the app brings, then the monospaced ones this computer has.
         var fontNames = Elio.UI.Terminal.TerminalFonts.Monospaced().ToList();
@@ -1175,17 +1184,55 @@ public sealed partial class DialogHost : Panel
             settings.FontSize = Math.Clamp(Math.Round(sizeSlider.Value, 1), 8, 32);
             settings.TerminalLineSpacing = Math.Round(lineSlider.Value, 1);
             settings.TerminalLetterSpacing = Math.Round(letterSlider.Value, 1);
+            settings.TerminalFontScaleX = Math.Clamp(Math.Round(scaleXSlider.Value, 2), 0.8, 1.3);
             AppServices.PreviewSettings();
         }
 
         font.SelectionChanged += (_, _) => Preview();
 
         Control sizeRow = Spinner(sizeSlider, L.T("Font size"), settings.FontSize, 8, 32, 1, "size", _ => Preview());
-        Control lineRow = Spinner(lineSlider, L.T("Line spacing"), settings.TerminalLineSpacing, 0, 12, 0.5, "line-spacing", _ => Preview());
-        Control letterRow = Spinner(letterSlider, L.T("Letter spacing"), settings.TerminalLetterSpacing, 0, 4, 0.5, "letter-spacing", _ => Preview());
+        Control lineRow = Spinner(lineSlider, L.T("Line spacing"), settings.TerminalLineSpacing, -4, 12, 0.5, "line-spacing", _ => Preview());
+        Control letterRow = Spinner(letterSlider, L.T("Letter spacing"), settings.TerminalLetterSpacing, -2, 4, 0.5, "letter-spacing", _ => Preview());
+        Control scaleXRow = Spinner(scaleXSlider, L.T("Font width scale"), settings.TerminalFontScaleX <= 0 ? 1.0 : settings.TerminalFontScaleX, 0.8, 1.3, 0.05, "font-scale-x", _ => Preview());
 
         CheckBox paneStatus = Check(L.T("Show the line under the terminal: server and size"), settings.ShowPaneStatus, "pane-status");
         CheckBox ligatures = Check(L.T("Use font ligatures"), settings.Ligatures, "ligatures");
+        CheckBox boldAsFont = Check(L.T("Use bold font for bold text"), settings.BoldAsFont, "bold-as-font");
+        boldAsFont.IsCheckedChanged += (_, _) =>
+        {
+            settings.BoldAsFont = boldAsFont.IsChecked == true;
+            AppServices.PreviewSettings();
+        };
+        CheckBox crispPixels = Check(L.T("Crisp pixel rendering (disable font antialiasing)"), settings.TerminalCrispPixels, "crisp-pixels");
+        crispPixels.IsCheckedChanged += (_, _) =>
+        {
+            settings.TerminalCrispPixels = crispPixels.IsChecked == true;
+            AppServices.PreviewSettings();
+        };
+        CheckBox useGdi = Check(L.T("Use Windows GDI text rendering"), settings.UseWin32Gdi, "use-gdi");
+        useGdi.IsVisible = OperatingSystem.IsWindows();
+        useGdi.IsCheckedChanged += (_, _) =>
+        {
+            settings.UseWin32Gdi = useGdi.IsChecked == true;
+            AppServices.PreviewSettings();
+        };
+        Button resetDisplay = MakeButton(L.T("Reset display defaults"), primary: false);
+        resetDisplay.Tag = "reset-display";
+        resetDisplay.Click += (_, _) =>
+        {
+            var defaults = new AppSettings();
+            int defaultFontIndex = fontNames.FindIndex(one => string.Equals(one, defaults.TerminalFont, StringComparison.OrdinalIgnoreCase));
+            font.SelectedIndex = Math.Max(0, defaultFontIndex);
+            sizeSlider.Value = defaults.FontSize;
+            lineSlider.Value = defaults.TerminalLineSpacing;
+            letterSlider.Value = defaults.TerminalLetterSpacing;
+            scaleXSlider.Value = defaults.TerminalFontScaleX;
+            ligatures.IsChecked = defaults.Ligatures;
+            boldAsFont.IsChecked = defaults.BoldAsFont;
+            crispPixels.IsChecked = defaults.TerminalCrispPixels;
+            useGdi.IsChecked = defaults.UseWin32Gdi;
+            Preview();
+        };
         CheckBox restore = Check(L.T("Restore tabs at startup"), settings.RestoreSessions, "restore");
         CheckBox copy = Check(L.T("Copy on select"), settings.CopyOnSelect, "copy");
         CheckBox filesBeside = Check(L.T("Open a server's files beside it as soon as it connects (they open when asked for otherwise)"), settings.OpenFilesWithSsh, "files-beside");
@@ -1270,8 +1317,12 @@ public sealed partial class DialogHost : Panel
             settings.FontSize = Math.Clamp(Math.Round(sizeSlider.Value, 1), 8, 32);
             settings.TerminalLineSpacing = Math.Round(lineSlider.Value, 1);
             settings.TerminalLetterSpacing = Math.Round(letterSlider.Value, 1);
+            settings.TerminalFontScaleX = Math.Clamp(Math.Round(scaleXSlider.Value, 2), 0.8, 1.3);
             settings.ShowPaneStatus = paneStatus.IsChecked == true;
             settings.Ligatures = ligatures.IsChecked == true;
+            settings.BoldAsFont = boldAsFont.IsChecked == true;
+            settings.TerminalCrispPixels = crispPixels.IsChecked == true;
+            settings.UseWin32Gdi = useGdi.IsChecked == true;
             settings.RestoreSessions = restore.IsChecked == true;
             settings.CopyOnSelect = copy.IsChecked == true;
             settings.OpenFilesWithSsh = filesBeside.IsChecked == true;
@@ -1307,7 +1358,7 @@ public sealed partial class DialogHost : Panel
         };
         cancel.Click += (_, _) => result.TrySetResult(false);
 
-        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), Field(L.T("Terminal font"), font), sizeRow, lineRow, letterRow, paneStatus, light, simple, ligatures, restore, updates, copy, paste, filesBeside, remoteOnly, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Syntax highlighting"), syntax), Field(L.T("Text to highlight as well (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, cancel, save);
+        return Frame(L.T("Settings"), new ScrollViewer { MaxHeight = 520, Margin = ScrollOutset, Content = new StackPanel { Margin = ScrollInset, Spacing = 12, Children = { new TextBlock { Text = L.T("Elio {0}", UpdateCheck.RunningText), FontSize = 12, Foreground = ElioColors.TextMuted, Tag = "version" }, Field(L.T("Language (applies after a restart)"), language), Field(L.T("Theme"), theme), followSystem, Field(L.T("Theme while the system is light"), lightTheme), Field(L.T("Terminal font"), font), sizeRow, lineRow, letterRow, scaleXRow, paneStatus, light, simple, ligatures, boldAsFont, crispPixels, useGdi, restore, updates, copy, paste, filesBeside, remoteOnly, groupTabs, keepShells, suggestions, seedSuggestions, highlightCommands, highlightUnknown, hello, lockApp, openLinks, Field(L.T("Editor for remote files (empty for the system's)"), editor), Field(L.T("Server that passes shared terminals along (empty uses the sync server)"), shareServer), Field(L.T("Key that shows or hides the window from anywhere (for example Ctrl+Oem3, applies after a restart)"), summon), fromTop, mcp, mcpFiles, mcpHttp, mcpHttpDetails, Field(L.T("Syntax highlighting"), syntax), Field(L.T("Text to highlight as well (one per line: #ff5555 error, or #ff5555/#330000 for a background)"), highlights), presets, Field(L.T("Tell me when the output shows (one word or regular expression per line, for new terminals; \"pattern => text\" types the text and Enter instead)"), triggers) } } }, resetDisplay, cancel, save);
     }
 
     /// <summary>
