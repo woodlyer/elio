@@ -12,7 +12,6 @@ namespace Elio.UI;
 public partial class MainView : UserControl
 {
     private const double TitleBarHeight = 32;
-    private const double MenuBarHeight = 28;
     private const double CaptionButtonsWidth = 140;
     private const double RailWidth = 38;
     private const double SidebarWidth = 250;
@@ -134,7 +133,6 @@ public partial class MainView : UserControl
         bool open = AppServices.Settings.SidebarVisible;
 
         Control titleBar = BuildTitleBar();
-        Control menuBar = BuildMenuBar();
 
         (Control railBtnServers, Border markServers, Button btnServers) = MakeRailButton(ElioStyle.IconDevices, L.T("Servers"), "rail-servers", () => SelectSidebar(SidebarMode.Servers));
         (Control railBtnSftp, Border markSftp, Button btnSftp) = MakeRailButton(ElioStyle.IconSubfolders, L.T("SFTP files"), "rail-sftp", () => SelectSidebar(SidebarMode.Sftp));
@@ -213,47 +211,45 @@ public partial class MainView : UserControl
         _wide = body;
         UpdateRailChrome();
 
-        var outer = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*") };
+        var outer = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
         Grid.SetRow(titleBar, 0);
-        Grid.SetRow(menuBar, 1);
-        Grid.SetRow(body, 2);
+        Grid.SetRow(body, 1);
         outer.Children.Add(titleBar);
-        outer.Children.Add(menuBar);
         outer.Children.Add(body);
         return outer;
     }
 
     private Control BuildTitleBar()
     {
-        _windowTitle = new TextBlock
-        {
-            Text = "Elio",
-            FontSize = 12.5,
-            FontWeight = Avalonia.Media.FontWeight.Medium,
-            Foreground = ElioColors.Text,
-            VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
-        };
+        Control menu = BuildMenu();
 
         var left = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 8,
+            Spacing = 6,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { ElioStyle.Icon(ElioStyle.IconTerminal, ElioColors.Accent, 14, 1.8), _windowTitle },
+            Children = { ElioStyle.Icon(ElioStyle.IconTerminal, ElioColors.Accent, 14, 1.8), menu },
         };
 
-        var bar = new Border
+        _windowTitle = new TextBlock
         {
-            Height = TitleBarHeight,
-            Background = ElioColors.Chrome,
-            BorderBrush = ElioColors.Border,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(12, 0, OperatingSystem.IsWindows() ? CaptionButtonsWidth : 12, 0),
-            Child = left,
+            Text = "Elio",
+            FontSize = 12,
+            Foreground = ElioColors.TextMuted,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+            IsHitTestVisible = false,
+            Margin = new Thickness(12, 0),
         };
 
-        bar.PointerPressed += (_, e) =>
+        // Empty region to the right of the menu drags the window or double-clicks to maximize/restore, just like VS Code.
+        var dragZone = new Border
+        {
+            Background = ElioColors.Transparent,
+            Child = _windowTitle,
+        };
+        dragZone.PointerPressed += (_, e) =>
         {
             if (TopLevel.GetTopLevel(this) is not Window window) return;
 
@@ -267,7 +263,20 @@ public partial class MainView : UserControl
             if (e.ClickCount == 1) window.BeginMoveDrag(e);
         };
 
-        return bar;
+        var row = new DockPanel();
+        DockPanel.SetDock(left, Dock.Left);
+        row.Children.Add(left);
+        row.Children.Add(dragZone);
+
+        return new Border
+        {
+            Height = TitleBarHeight,
+            Background = ElioColors.Chrome,
+            BorderBrush = ElioColors.Border,
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(10, 0, OperatingSystem.IsWindows() ? CaptionButtonsWidth : 10, 0),
+            Child = row,
+        };
     }
 
     private void UpdateWindowTitle(HostEntry? host)
@@ -277,7 +286,7 @@ public partial class MainView : UserControl
         if (TopLevel.GetTopLevel(this) is Window window) window.Title = title;
     }
 
-    private Control BuildMenuBar()
+    private Control BuildMenu()
     {
         MenuItem Item(string text, Action action)
         {
@@ -342,15 +351,7 @@ public partial class MainView : UserControl
             },
         };
 
-        return new Border
-        {
-            Height = MenuBarHeight,
-            Background = ElioColors.Chrome,
-            BorderBrush = ElioColors.Border,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(4, 0),
-            Child = menu,
-        };
+        return menu;
     }
 
     private MenuItem BuildLanguageMenu()
