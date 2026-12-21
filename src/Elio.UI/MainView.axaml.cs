@@ -293,6 +293,8 @@ public partial class MainView : UserControl
             return item;
         }
 
+        MenuItem languageMenu = BuildLanguageMenu();
+
         var menu = new Menu
         {
             Background = ElioColors.Transparent,
@@ -331,7 +333,9 @@ public partial class MainView : UserControl
                     Item(L.T("Command palette"), () => Run("palette")),
                     Item(L.T("Keyboard shortcuts"), () => Run("shortcuts"))),
                 Top(L.T("Settings"),
-                    Item(L.T("Preferences"), () => Run("settings"))),
+                    Item(L.T("Preferences"), () => Run("settings")),
+                    new Separator(),
+                    languageMenu),
                 Top(L.T("Help"),
                     Item(L.T("Keyboard shortcuts"), () => Run("shortcuts")),
                     Item(L.T("About Elio"), () => _ = ShowAboutAsync())),
@@ -347,6 +351,42 @@ public partial class MainView : UserControl
             Padding = new Thickness(4, 0),
             Child = menu,
         };
+    }
+
+    private MenuItem BuildLanguageMenu()
+    {
+        var menu = new MenuItem { Header = L.T("Language") };
+        var entries = new List<(string? Code, string Label, MenuItem Item)>();
+
+        void RefreshMarks()
+        {
+            string? current = AppServices.Settings.Language;
+            foreach (var (code, label, item) in entries)
+                item.Header = (code == current ? "✓ " : "   ") + label;
+        }
+
+        void AddChoice(string? code, string label)
+        {
+            var item = new MenuItem();
+            item.Click += (_, _) =>
+            {
+                if (AppServices.Settings.Language == code) return;
+                AppServices.Settings.Language = code;
+                L.Use(code);
+                AppServices.SaveSettings();
+                RefreshMarks();
+                Workspace.ShowNotice(L.T("Restart Elio for the new language to take effect."));
+            };
+            entries.Add((code, label, item));
+            menu.Items.Add(item);
+        }
+
+        AddChoice("en", "English");
+        AddChoice("zh-Hans", "简体中文");
+        menu.Items.Add(new Separator());
+        AddChoice(null, L.T("Same as the system"));
+        RefreshMarks();
+        return menu;
     }
 
     private void OpenSidebarSftpFor(HostEntry host)

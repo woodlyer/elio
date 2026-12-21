@@ -148,6 +148,12 @@ public sealed class TerminalView : Control
     /// <summary>Answers Zmodem transfers started from the server.</summary>
     public IZmodemHost? ZmodemHost { get; set; }
 
+    /// <summary>
+    /// Handles keys pressed after the session has ended (e.g. Enter to close the tab, R to restart),
+    /// while leaving scrolling and copy working normally.
+    /// </summary>
+    public Func<Key, bool>? EndedKeyHandler { get; set; }
+
     /// <summary>Ctrl and Alt as pressed on the on-screen key row, waiting to apply to the next key.</summary>
     public TerminalMods StickyMods
     {
@@ -1331,6 +1337,19 @@ public sealed class TerminalView : Control
             return;
         }
 
+        if (EndedKeyHandler is { } ended)
+        {
+            bool plain = !e.KeyModifiers.HasFlag(KeyModifiers.Control)
+                && !e.KeyModifiers.HasFlag(KeyModifiers.Alt)
+                && !e.KeyModifiers.HasFlag(KeyModifiers.Meta);
+            if (plain)
+            {
+                ended(e.Key);
+                e.Handled = true;
+            }
+            return;
+        }
+
         if (IsPaste(e))
         {
             _ = PasteAsync();
@@ -1405,6 +1424,13 @@ public sealed class TerminalView : Control
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);
+        if (EndedKeyHandler is { } ended)
+        {
+            if (e.Text is "r" or "R") ended(Key.R);
+            else if (e.Text is "\r" or "\n") ended(Key.Enter);
+            e.Handled = true;
+            return;
+        }
         if (_session is null || string.IsNullOrEmpty(e.Text)) return;
         RestartBlink();
         if (_stickyMods != TerminalMods.None) TypeWithSticky(e.Text);

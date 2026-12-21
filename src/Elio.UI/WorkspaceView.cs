@@ -2371,9 +2371,53 @@ public sealed partial class WorkspaceView : UserControl
             return;
         }
 
-        if (pane.OpenTransport is not null) pane.ShowStatus(L.T("Connection closed."));
-        else if (pane.Host.Kind == HostKind.Local) pane.ShowStatus(L.T("Shell closed."), L.T("Reopen"),() => _ = ReconnectAsync(pane));
-        else pane.ShowStatus(L.T("Connection closed."), L.T("Reconnect"), () => _ = ReconnectAsync(pane));
+        ShowStoppedPrompt(pane);
+    }
+
+    /// <summary>
+    /// Prints a MobaXterm-style stopped banner directly inside the terminal instead of covering it with a popup card,
+    /// letting the user scroll/copy output and press Enter to close or R to restart.
+    /// </summary>
+    private void ShowStoppedPrompt(TerminalPane pane)
+    {
+        pane.HideStatus();
+        bool canRestart = pane.OpenTransport is null;
+
+        if (pane.View.Session is { } session)
+        {
+            int width = Math.Clamp(pane.View.GridSizeOnScreen?.Columns ?? 80, 32, 120);
+            string rule = new('─', width);
+            var sb = new System.Text.StringBuilder();
+            // Leave alternate screen if the remote program ended while in vim/htop, reset SGR, show cursor.
+            sb.Append("\u001b[?1049l\u001b[0m\u001b[?25h\r\n");
+            if (!string.IsNullOrWhiteSpace(session.EndReason))
+                sb.Append("\u001b[91m").Append(session.EndReason.Trim()).Append("\u001b[0m\r\n");
+            sb.Append("\r\n\u001b[90m").Append(rule).Append("\u001b[0m\r\n\r\n");
+            sb.Append("\u001b[91m").Append(L.T("Session stopped")).Append("\u001b[0m\r\n");
+            sb.Append("    - ").Append(L.T("Press {0} to exit tab", "\u001b[95m<Enter>\u001b[0m")).Append("\r\n");
+            if (canRestart)
+                sb.Append("    - ").Append(L.T("Press {0} to restart session", "\u001b[95mR\u001b[0m")).Append("\r\n");
+            session.Feed(System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
+        }
+
+        pane.View.EndedKeyHandler = key =>
+        {
+            if (key is Avalonia.Input.Key.Enter or Avalonia.Input.Key.Return)
+            {
+                pane.View.EndedKeyHandler = null;
+                _ = ClosePaneAsync(pane.Tab, pane);
+                return true;
+            }
+            if (canRestart && key == Avalonia.Input.Key.R)
+            {
+                pane.View.EndedKeyHandler = null;
+                _ = ReconnectAsync(pane);
+                return true;
+            }
+            return false;
+        };
+
+        if (pane.Tab == _current && pane.Tab.Active == pane) pane.View.Focus();
     }
 
     private void OnConnectFailed(TerminalPane pane, string message)
@@ -2411,8 +2455,7 @@ public sealed partial class WorkspaceView : UserControl
         {
             wait.Cancel();
             pane.RetryAttempt = 0;
-            if (pane.Host.Kind == HostKind.Serial) pane.ShowStatus(L.T("Connection closed."), L.T("Reconnect"), () => _ = ReconnectAsync(pane));
-            else pane.ShowStatus(L.T("Connection closed."), L.T("Reconnect"), () => _ = ReconnectAsync(pane), L.T("Diagnose"), () => _ = DiagnoseAsync(pane.Host));
+            ShowStoppedPrompt(pane);
         });
 
         _ = ReconnectAfterAsync(pane, TimeSpan.FromSeconds(seconds), wait.Token);
@@ -2513,6 +2556,7 @@ public sealed partial class WorkspaceView : UserControl
 
     private void StartConnecting(TerminalPane pane)
     {
+        pane.View.EndedKeyHandler = null;
         if (pane.RetryAttempt == 0)
         {
             HostEntry host = pane.Host;

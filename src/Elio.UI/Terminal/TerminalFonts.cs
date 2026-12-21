@@ -159,6 +159,13 @@ internal sealed class TerminalFonts
         var families = new List<string>(Bundled);
         var known = new HashSet<string>(Bundled, StringComparer.OrdinalIgnoreCase);
 
+        // Offer SimHei (黑体) near the top on Windows so users who prefer crisp HeiTi rendering can pick it easily.
+        if (OperatingSystem.IsWindows() && SKFontManager.Default.FontFamilies.Contains("SimHei", StringComparer.OrdinalIgnoreCase))
+        {
+            known.Add("SimHei");
+            families.Add("SimHei");
+        }
+
         foreach (string family in SKFontManager.Default.FontFamilies.OrderBy(name => name, StringComparer.OrdinalIgnoreCase))
         {
             if (known.Contains(family)) continue;

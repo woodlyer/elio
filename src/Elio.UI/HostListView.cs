@@ -209,7 +209,6 @@ public sealed class HostListView : UserControl
         snippets.Children.Add(Docked(snippetHeader, Dock.Top));
         snippets.Children.Add(new ScrollViewer { MaxHeight = SnippetListHeight, Content = _snippetRows });
 
-        if (ShowsBrand) layout.Children.Add(Docked(Brand(), Dock.Top));
         layout.Children.Add(header);
         layout.Children.Add(_filter);
         Localtonet = new LocaltonetPanel(dialogs);
@@ -228,7 +227,7 @@ public sealed class HostListView : UserControl
         layout.Children.Add(new ScrollViewer { Content = _rows });
 
         // The hairline is on the side the workspace is on, whichever way the language reads.
-        Content = new Border { Background = ElioColors.Sidebar, BorderBrush = ElioColors.Border, BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(10, ShowsBrand ? BrandInset : TopInset, 10, 10), Child = layout };
+        Content = new Border { Background = ElioColors.Sidebar, BorderBrush = ElioColors.Border, BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(10, AppServices.MobileLayout ? TopInset : 8, 10, 10), Child = layout };
         Rebuild();
         RebuildSnippets();
     }

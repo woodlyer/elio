@@ -447,8 +447,8 @@ public sealed class AppSettings : IVersionedFile
     /// <summary>The terminal theme used while the operating system is light, when it is being followed.</summary>
     public string LightTheme { get; set; } = "Elio Light";
 
-    /// <summary>The language tag the interface is shown in. Null follows the operating system.</summary>
-    public string? Language { get; set; }
+    /// <summary>The language tag the interface is shown in. Defaults to English; null follows the operating system.</summary>
+    public string? Language { get; set; } = "en";
     public double FontSize { get; set; } = 13;
 
     /// <summary>

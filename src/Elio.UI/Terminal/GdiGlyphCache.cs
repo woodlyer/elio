@@ -112,14 +112,15 @@ internal sealed class GdiGlyphCache : IDisposable
         _cellHeightPx = Math.Max(1, tm.tmHeight + lineExtraPx);
         _verticalOffsetPx = lineExtraPx / 2;
 
-        // Pass _cellWidthPx as cWidth for NSimSun so CJK glyphs fill the 2-cell slot squarely instead of looking
-        // tall-and-narrow with wide gaps (e.g. NSimSun h=13 w=0 gives 11px ink in 16px, whereas w=8 gives 14px).
+        // If the chosen terminal font is itself a CJK face (e.g. SimHei / 黑体), use it for CJK glyphs too;
+        // otherwise default to NSimSun with cWidth = _cellWidthPx so CJK glyphs fill the 2-cell slot squarely.
+        string cjkFace = IsCjkFace(face) ? face : "NSimSun";
         int cjkHeightPx = Math.Max(6, Math.Min(pixelHeight, _cellHeightPx));
         for (int i = 0; i < 4; i++)
         {
             bool bold = (i & 1) != 0;
             bool italic = (i & 2) != 0;
-            _cjkFonts[i] = CreateGdiFont("NSimSun", cjkHeightPx, bold ? 700 : 400, italic, Gb2312Charset, quality, DefaultPitch, _cellWidthPx);
+            _cjkFonts[i] = CreateGdiFont(cjkFace, cjkHeightPx, bold ? 700 : 400, italic, Gb2312Charset, quality, DefaultPitch, _cellWidthPx);
         }
 
         prev = SelectObject(_hdc, _cjkFonts[0]);
@@ -291,6 +292,18 @@ internal sealed class GdiGlyphCache : IDisposable
             or (>= '\u3400' and <= '\u4DBF')
             or (>= '\u3000' and <= '\u303F')
             or (>= '\uFF00' and <= '\uFFEF');
+
+    private static bool IsCjkFace(string face) =>
+        face.Contains("SimHei", StringComparison.OrdinalIgnoreCase)
+        || face.Contains("黑体", StringComparison.Ordinal)
+        || face.Contains("SimSun", StringComparison.OrdinalIgnoreCase)
+        || face.Contains("宋体", StringComparison.Ordinal)
+        || face.Contains("YaHei", StringComparison.OrdinalIgnoreCase)
+        || face.Contains("雅黑", StringComparison.Ordinal)
+        || face.Contains("DengXian", StringComparison.OrdinalIgnoreCase)
+        || face.Contains("FangSong", StringComparison.OrdinalIgnoreCase)
+        || face.Contains("KaiTi", StringComparison.OrdinalIgnoreCase)
+        || face.Contains("Sarasa", StringComparison.OrdinalIgnoreCase);
 
     private static void EnsureBundledFontsRegistered()
     {

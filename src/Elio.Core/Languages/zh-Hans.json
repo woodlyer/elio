@@ -1176,5 +1176,9 @@
   "Login script": "登录脚本",
   "Tags": "标签",
   "AI commands": "AI 命令",
-  "AI files": "AI 文件"
+  "AI files": "AI 文件",
+  "Session stopped": "会话已停止",
+  "Press {0} to exit tab": "按 {0} 关闭标签页",
+  "Press {0} to restart session": "按 {0} 重新连接会话",
+  "Restart Elio for the new language to take effect.": "重启 Elio 后新语言生效。"
 }
