@@ -24,8 +24,8 @@ Website: [elio.sh](https://elio.sh) · Android: [Elio on Google Play](https://pl
 > 本分支基于上游 Elio 做了面向 Windows / 中文与 MobaXterm 使用习惯的增强与修复：
 > - **修复 Windows 旧帧闪回问题**：将 Avalonia Win32 合成模式切换为 `Win32CompositionMode.RedirectionSurface`（保留 `AngleEgl` GPU 加速），彻底解决 `vim` 等全屏程序及输入时偶发闪回几秒前旧画面的问题；同时修复 `TerminalView` 渲染线程直接调用 IME 光标更新的跨线程问题。
 > - **修复中文输入法标点重复输出**：在 `TerminalView.OnKeyDown` 中正确拦截 `Key.ImeProcessed`（`VK_PROCESSKEY`）及无 `KeySymbol` 的标点按键，解决在 `agy` 等开启 Kitty 键盘协议的程序中按中文逗号/句号输出 `,，` / `.。` 的问题。
-> - **MobaXterm 风格桌面布局**：新增顶部独立标题栏与菜单栏（终端 / 会话 / 视图 / 工具 / 设置 / 帮助）、左侧栏顶部 `Quick connect...` 快速连接框、标签栏右侧 `+` 新建标签按钮。
-> - **左侧竖排图标栏 + 左侧 SFTP 面板**：在窗口最左侧增加竖排切换栏，一键在「服务器列表」与「当前 SSH 会话的 SFTP 文件浏览器」之间切换，支持自动跟随活跃标签页与远端目录，并可拖拽调整宽度。
+> - **MobaXterm 风格桌面布局**：新增顶部独立标题栏与菜单栏（终端 / 会话 / 视图 / 工具 / 设置 / 帮助）、标签栏右侧 `+` 新建标签按钮，并支持点击弹窗外部空白区域直接关闭弹窗。
+> - **左侧竖排图标栏 + 统一左侧 SFTP 面板**：在窗口最左侧增加竖排切换栏，一键在「服务器列表」与「当前 SSH 会话的 SFTP 文件浏览器」之间切换（移除右侧 SFTP 按钮与右侧分屏），支持自动跟随活跃标签页与远端目录，并可拖拽调整宽度。
 > - **紧凑横版「会话设置」弹窗**：顶部协议图标栏（SSH / Telnet / 串口 / 本地 Shell）、单行左置标签的基本设置、4×2 紧凑复选框与多标签页（高级设置 / 网络设置 / 书签与分组），一屏展示无需滚动。
 
 ![The Elio window: the server list on the left with groups, local shells and snippets, and one tab split into three terminals](docs/screenshots/app-dark.webp)

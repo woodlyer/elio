@@ -698,7 +698,6 @@ public sealed partial class WorkspaceView : UserControl
     private readonly List<WorkspaceTab> _tabs = [];
     private readonly TabStripPanel _tabStrip = new() { SmallestTabWidth = AppServices.MobileLayout ? 56 : 44 };
     private Button _sidebarToggle = null!;
-    private Button _filesToggle = null!;
     private readonly Border _tabTrack;
     private readonly Panel _content = new();
     private readonly TextBlock _empty = new() { Text = AppServices.MobileLayout ? L.T("Tap a server in the list to connect.") : L.T("Double-click a server on the left to connect."), Foreground = ElioColors.TextMuted, HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
@@ -782,12 +781,6 @@ public sealed partial class WorkspaceView : UserControl
         _sidebarToggle.Focusable = false;
         _sidebarToggle.Click += (_, _) => RunCommand?.Invoke("toggle-sidebar");
 
-        _filesToggle = ElioStyle.IconButton(ElioStyle.Icon(ElioStyle.IconSubfolders, ElioColors.TextMuted), L.T("Show or hide the server's files"), 26);
-        _filesToggle.Tag = "files-toggle";
-        _filesToggle.Focusable = false;
-        _filesToggle.IsVisible = false;
-        _filesToggle.Click += (_, _) => _ = ToggleFilesBesideAsync();
-
         Button newTabButton = ElioStyle.IconButton(ElioStyle.Icon(ElioStyle.IconPlus, ElioColors.TextMuted, 13, 1.8), L.T("New tab"), 26);
         newTabButton.Tag = "new-tab-button";
         newTabButton.Focusable = false;
@@ -806,9 +799,7 @@ public sealed partial class WorkspaceView : UserControl
         if (!AppServices.MobileLayout)
         {
             DockPanel.SetDock(_sidebarToggle, Dock.Left);
-            DockPanel.SetDock(_filesToggle, Dock.Right);
             bar.Children.Add(_sidebarToggle);
-            bar.Children.Add(_filesToggle);
         }
         bar.Children.Add(tabRow);
 
@@ -2116,7 +2107,7 @@ public sealed partial class WorkspaceView : UserControl
 
         // The two things a window can be without, reachable from where the eye already is.
         menu.Add(MenuItemFor(L.T("Show or hide the server list"), () => RunCommand?.Invoke("toggle-sidebar")));
-        if (host.Kind == HostKind.Ssh) menu.Add(MenuItemFor(L.T("Show or hide the server's files"), () => _ = pane.Owner.ToggleFilesBesideAsync()));
+        if (host.Kind == HostKind.Ssh) menu.Add(MenuItemFor(L.T("Show or hide the server's files"), () => RunCommand?.Invoke("toggle-files")));
         if (host.Kind == HostKind.Serial) menu.Add(MenuItemFor(L.T("Send hex"), () => _ = pane.Owner.SendHexAsync(pane)));
         menu.Add(MenuItemFor(L.T("Turn broadcast input on / off"), () => pane.Owner.ToggleBroadcast()));
         menu.Add(MenuItemFor(L.T("Include this pane in broadcast / leave it out"), () => pane.Owner.ToggleLeftOut(pane)));
@@ -2295,10 +2286,7 @@ public sealed partial class WorkspaceView : UserControl
     /// </summary>
     private void OpenFilesForNewSession(TerminalPane pane)
     {
-        if (!AppServices.Settings.OpenFilesWithSsh || pane.Host.Kind != HostKind.Ssh) return;
-        if (pane.Tab is not WorkspaceTab tab || tab.FilesHidden || tab.AllPanes.Any(other => other is FilesPane)) return;
-
-        _ = OpenFilesForNewSessionAsync(tab, pane.Host);
+        // SFTP now lives in the left sidebar instead of opening a right-side split pane.
     }
 
     private async Task OpenFilesForNewSessionAsync(WorkspaceTab tab, HostEntry host)
@@ -2854,8 +2842,9 @@ public sealed partial class WorkspaceView : UserControl
         return grid;
     }
 
-    // The files of a server are only a thing to show where there is a server: SFTP is what a file browser speaks.
-    private void UpdateChrome() => _filesToggle.IsVisible = _current?.Active.Host.Kind == HostKind.Ssh;
+    private void UpdateChrome()
+    {
+    }
 
     private void MakeActive(ContentPane pane)
     {

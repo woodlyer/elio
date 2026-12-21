@@ -27,8 +27,6 @@ public partial class MainView : UserControl
     private Guid? _sidebarFilesHostId;
     private Grid? _wide;
     private TextBlock? _windowTitle;
-    private TextBox? _quickConnect;
-    private Border? _quickConnectBar;
     private Panel? _sidebarContainer;
     private Grid? _sidebarSftpPanel;
     private TextBlock? _sidebarSftpTitle;
@@ -72,9 +70,17 @@ public partial class MainView : UserControl
         if (!AppServices.MobileLayout) Dialogs.KeyboardHome = Workspace.FocusActive;
         HostList.ConnectRequested += host => _ = Workspace.OpenAsync(host);
         HostList.ActionRequested += Run;
-        HostList.FilesRequested += host => _ = Workspace.OpenFilesAsync(host);
+        HostList.FilesRequested += host =>
+        {
+            if (_wide is not null && host.Kind == HostKind.Ssh) OpenSidebarSftpFor(host);
+            else _ = Workspace.OpenFilesAsync(host);
+        };
         HostList.Localtonet.ConnectRequested += host => _ = Workspace.OpenAsync(host);
-        HostList.Localtonet.FilesRequested += host => _ = Workspace.OpenFilesAsync(host);
+        HostList.Localtonet.FilesRequested += host =>
+        {
+            if (_wide is not null && host.Kind == HostKind.Ssh) OpenSidebarSftpFor(host);
+            else _ = Workspace.OpenFilesAsync(host);
+        };
         HostList.FilesWithAnotherRequested += host => _ = OpenFilesWithAnotherAsync(host);
         HostList.Localtonet.FilesWithAnotherRequested += host => _ = OpenFilesWithAnotherAsync(host);
         HostList.OpenManyRequested += hosts =>
@@ -129,33 +135,6 @@ public partial class MainView : UserControl
 
         Control titleBar = BuildTitleBar();
         Control menuBar = BuildMenuBar();
-
-        _quickConnect = new TextBox
-        {
-            PlaceholderText = L.T("Quick connect..."),
-            FontSize = 12,
-            MinHeight = 26,
-            Height = 26,
-            Padding = new Thickness(8, 3, 8, 3),
-            VerticalContentAlignment = VerticalAlignment.Center,
-            Tag = "quick-connect",
-        };
-        _quickConnect.KeyDown += (_, e) =>
-        {
-            if (e.Key != Avalonia.Input.Key.Enter) return;
-            e.Handled = true;
-            SubmitQuickConnect();
-        };
-        _quickConnectBar = new Border
-        {
-            Height = 34,
-            Padding = new Thickness(6, 4, 6, 4),
-            Background = ElioColors.Chrome,
-            BorderBrush = ElioColors.Border,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            IsVisible = open,
-            Child = _quickConnect,
-        };
 
         (Control railBtnServers, Border markServers, Button btnServers) = MakeRailButton(ElioStyle.IconDevices, L.T("Servers"), "rail-servers", () => SelectSidebar(SidebarMode.Servers));
         (Control railBtnSftp, Border markSftp, Button btnSftp) = MakeRailButton(ElioStyle.IconSubfolders, L.T("SFTP files"), "rail-sftp", () => SelectSidebar(SidebarMode.Sftp));
@@ -221,31 +200,12 @@ public partial class MainView : UserControl
         };
 
         // Main body: Col 0 = rail, Col 1 = sidebar, Col 2 = splitter, Col 3 = workspace.
-        // Row 0 of Col 0+1 holds Quick connect (aligned with the 34px tab bar on the right).
-        var body = new Grid
-        {
-            ColumnDefinitions = Sides(open, _sidebarMode),
-            RowDefinitions = new RowDefinitions("Auto,*"),
-        };
-        Grid.SetRow(_quickConnectBar, 0);
-        Grid.SetColumn(_quickConnectBar, 0);
-        Grid.SetColumnSpan(_quickConnectBar, 2);
-
-        Grid.SetRow(rail, 1);
+        var body = new Grid { ColumnDefinitions = Sides(open, _sidebarMode) };
         Grid.SetColumn(rail, 0);
-
-        Grid.SetRow(_sidebarContainer, 1);
         Grid.SetColumn(_sidebarContainer, 1);
-
-        Grid.SetRow(_sidebarSplitter, 0);
-        Grid.SetRowSpan(_sidebarSplitter, 2);
         Grid.SetColumn(_sidebarSplitter, 2);
-
-        Grid.SetRow(Workspace, 0);
-        Grid.SetRowSpan(Workspace, 2);
         Grid.SetColumn(Workspace, 3);
 
-        body.Children.Add(_quickConnectBar);
         body.Children.Add(rail);
         body.Children.Add(_sidebarContainer);
         body.Children.Add(_sidebarSplitter);
@@ -355,7 +315,6 @@ public partial class MainView : UserControl
                     Item(L.T("Quit"), () => (TopLevel.GetTopLevel(this) as Window)?.Close())),
                 Top(L.T("Sessions"),
                     Item(L.T("Add server"), () => Run("add-server")),
-                    Item(L.T("Quick connect..."), FocusQuickConnect),
                     new Separator(),
                     Item(L.T("Import OpenSSH config"), () => Run("import-ssh")),
                     Item(L.T("SFTP files"), () => SelectSidebar(SidebarMode.Sftp))),
@@ -390,68 +349,14 @@ public partial class MainView : UserControl
         };
     }
 
-    private void FocusQuickConnect()
+    private void OpenSidebarSftpFor(HostEntry host)
     {
-        if (_wide is null || _quickConnect is null) return;
-        if (!AppServices.Settings.SidebarVisible)
-        {
-            AppServices.Settings.SidebarVisible = true;
-            ApplySidebarVisibility();
-            AppServices.SaveSettings();
-        }
-        _quickConnect.Focus();
-        _quickConnect.SelectAll();
-    }
-
-    private void SubmitQuickConnect()
-    {
-        if (_quickConnect is null) return;
-        string raw = _quickConnect.Text?.Trim() ?? string.Empty;
-        if (raw.Length == 0) return;
-
-        // Match an existing saved server by name or address first.
-        HostEntry? saved = HostList.Hosts.FirstOrDefault(h =>
-            h.Name.Equals(raw, StringComparison.OrdinalIgnoreCase)
-            || h.Address.Equals(raw, StringComparison.OrdinalIgnoreCase));
-        if (saved is not null)
-        {
-            _quickConnect.Text = string.Empty;
-            _ = Workspace.OpenAsync(saved);
-            return;
-        }
-
-        // Parse [ssh://][user@]host[:port]
-        string spec = raw.StartsWith("ssh://", StringComparison.OrdinalIgnoreCase) ? raw[6..] : raw;
-        string user = Environment.UserName;
-        int at = spec.IndexOf('@');
-        if (at > 0)
-        {
-            user = spec[..at].Trim();
-            spec = spec[(at + 1)..];
-        }
-        if (string.IsNullOrWhiteSpace(user)) user = "root";
-
-        int port = 22;
-        string host = spec;
-        int colon = spec.LastIndexOf(':');
-        if (colon > 0 && int.TryParse(spec[(colon + 1)..], out int parsedPort) && parsedPort is >= 1 and <= 65535)
-        {
-            host = spec[..colon];
-            port = parsedPort;
-        }
-        host = host.Trim();
-        if (host.Length == 0) return;
-
-        var entry = new HostEntry
-        {
-            Kind = HostKind.Ssh,
-            Name = host,
-            Address = host,
-            Port = port,
-            User = user,
-        };
-        _quickConnect.Text = string.Empty;
-        _ = Workspace.OpenAsync(entry);
+        if (_wide is null) return;
+        _sidebarMode = SidebarMode.Sftp;
+        AppServices.Settings.SidebarVisible = true;
+        ApplySidebarVisibility();
+        AppServices.SaveSettings();
+        _ = ShowSidebarSftpForAsync(host, interactive: true);
     }
 
     private Task ShowAboutAsync()
@@ -526,7 +431,6 @@ public partial class MainView : UserControl
         if (_wide is null || _sidebarContainer is null || _sidebarSftpPanel is null || _sidebarSplitter is null) return;
 
         bool show = AppServices.Settings.SidebarVisible;
-        if (_quickConnectBar is not null) _quickConnectBar.IsVisible = show;
         _sidebarContainer.IsVisible = show;
         _sidebarSplitter.IsVisible = show;
         HostList.IsVisible = show && _sidebarMode == SidebarMode.Servers;

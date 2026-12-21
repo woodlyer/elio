@@ -87,7 +87,13 @@ public sealed partial class DialogHost : Panel
             // for the dialog then went to the terminal behind it.
             IInputElement? before = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
             IsVisible = true;
-            Children.Add(new Border { Background = ElioColors.Scrim });
+            var scrim = new Border { Background = ElioColors.Scrim };
+            scrim.PointerPressed += (_, e) =>
+            {
+                result.TrySetResult(cancelled);
+                e.Handled = true;
+            };
+            Children.Add(scrim);
             _ownMaxWidth = dialog.MaxWidth;
             _ownMaxHeight = dialog.MaxHeight;
             Children.Add(WithCloseButton(dialog, () => result.TrySetResult(cancelled)));
