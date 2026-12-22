@@ -150,6 +150,11 @@ public static class AppServices
         // leaves the letters soft. A file still saying that it wants it is taken to want the sharp one instead;
         // the choice is one pick away in the settings, and the file says so once it is saved again.
         if (settings.SchemaVersion < 3 && settings.TerminalFont == "JetBrains Mono Light") settings.TerminalFont = "DejaVu Sans Mono";
+        if (settings.SchemaVersion < 4)
+        {
+            settings.CopyOnSelect = true;
+            settings.RightClickPaste = true;
+        }
 
         settings.SchemaVersion = AppSettings.CurrentVersion;
         return settings;

@@ -435,7 +435,7 @@ public sealed class AppSettings : IVersionedFile
     /// 3 changed the font the terminal starts in, to one that is hinted and so stays sharp on a screen that is
     /// not a high-density one.
     /// </summary>
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     public int SchemaVersion { get; set; } = CurrentVersion;
     int IVersionedFile.SupportedVersion => CurrentVersion;
@@ -499,7 +499,7 @@ public sealed class AppSettings : IVersionedFile
     /// </summary>
     public bool UseWin32Gdi { get; set; } = true;
     public bool RestoreSessions { get; set; } = true;
-    public bool CopyOnSelect { get; set; }
+    public bool CopyOnSelect { get; set; } = true;
 
     /// <summary>Whether tabs working in the same git repository are kept next to each other.</summary>
     public bool GroupTabsByRepository { get; set; }
@@ -548,7 +548,7 @@ public sealed class AppSettings : IVersionedFile
     /// Off unless turned on, because that copies commands typed elsewhere into Elio's own files.
     /// </summary>
     public bool SeedSuggestionsFromShellHistory { get; set; }
-    public bool RightClickPaste { get; set; }
+    public bool RightClickPaste { get; set; } = true;
 
     /// <summary>
     /// Whether the files of a server open beside it as soon as it is connected. Off, as it is at first, leaves them

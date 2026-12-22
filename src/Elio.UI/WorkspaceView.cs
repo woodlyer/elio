@@ -3094,7 +3094,54 @@ public sealed partial class WorkspaceView : UserControl
         closeOthers.Click += async (_, _) => await CloseOtherTabsAsync(tab);
         var reopen = new MenuItem { Header = L.T("Reopen closed tab"), IsEnabled = _closedTabs.Count > 0 };
         reopen.Click += (_, _) => ReopenClosedTab();
-        header.ContextMenu = new ContextMenu { ItemsSource = new[] { renameItem, colorItem, pinItem, beside, below, moveToWindow, reopen, closeOthers, closeItem } };
+        var tabItems = new List<object>
+        {
+            renameItem, colorItem, pinItem, beside, below, moveToWindow, reopen, closeOthers, closeItem,
+        };
+
+        // Since right-clicking inside the terminal pastes by default (MobaXterm style), put the terminal's
+        // context actions on the tab title's right-click menu so every action remains one click away.
+        if (tab.ActiveTerminal is TerminalPane pane)
+        {
+            HostEntry host = pane.Host;
+            void OnThisTab(Action action)
+            {
+                if (_current != tab) Select(tab);
+                MakeActive(pane);
+                action();
+            }
+
+            var terminalItems = new List<object>
+            {
+                MenuItemFor(L.T("Find in output"), () => OnThisTab(pane.ShowFind)),
+                MenuItemFor(L.T("Clear screen"), () => pane.View.Session?.Clear()),
+                new Separator(),
+                MenuItemFor(L.T("Split right"), () => OnThisTab(() => SplitActive(Orientation.Horizontal))),
+                MenuItemFor(L.T("Split down"), () => OnThisTab(() => SplitActive(Orientation.Vertical))),
+                MenuItemFor(L.T("Show or hide the server list"), () => RunCommand?.Invoke("toggle-sidebar")),
+            };
+            if (host.Kind == HostKind.Ssh) terminalItems.Add(MenuItemFor(L.T("Show or hide the server's files"), () => OnThisTab(() => RunCommand?.Invoke("toggle-files"))));
+            if (host.Kind == HostKind.Serial) terminalItems.Add(MenuItemFor(L.T("Send hex"), () => OnThisTab(() => _ = SendHexAsync(pane))));
+            terminalItems.Add(MenuItemFor(L.T("Turn broadcast input on / off"), () => OnThisTab(ToggleBroadcast)));
+            terminalItems.Add(MenuItemFor(L.T("Include this pane in broadcast / leave it out"), () => OnThisTab(() => ToggleLeftOut(pane))));
+            terminalItems.Add(MenuItemFor(L.T("Save output / stop"), () => ToggleOutputLog(pane)));
+            terminalItems.Add(MenuItemFor(L.T("Record this terminal (asciinema) / stop"), () => ToggleRecording(pane)));
+            terminalItems.Add(MenuItemFor(L.T("Take a picture of this terminal"), () => _ = TakePictureAsync(pane)));
+            if (pane.OpenTransport is null)
+            {
+                terminalItems.Add(MenuItemFor(L.T("Share this terminal / stop"), () => OnThisTab(() => _ = ShareActiveAsync(allowInput: false))));
+                terminalItems.Add(MenuItemFor(L.T("Share and let others type / stop"), () => OnThisTab(() => _ = ShareActiveAsync(allowInput: true))));
+            }
+            if (host.Kind is HostKind.Ssh or HostKind.Telnet) terminalItems.Add(MenuItemFor(L.T("Diagnose connection"), () => _ = DiagnoseAsync(host)));
+            terminalItems.Add(MenuItemFor(L.T("Close pane"), () => _ = ClosePaneAsync(tab, pane)));
+            terminalItems.Add(new Separator());
+            terminalItems.AddRange(tabItems);
+            header.ContextMenu = new ContextMenu { ItemsSource = terminalItems };
+        }
+        else
+        {
+            header.ContextMenu = new ContextMenu { ItemsSource = tabItems };
+        }
         return header;
     }
 

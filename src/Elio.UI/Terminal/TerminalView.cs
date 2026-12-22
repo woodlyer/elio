@@ -31,7 +31,7 @@ public readonly record struct HighlightStyle(Regex Pattern, uint Foreground, uin
 /// <summary>How a terminal looks and reacts.</summary>
 public sealed record TerminalAppearance(double FontSize, double LineSpacing, double LetterSpacing, string Font, bool Ligatures, TerminalTheme Theme, bool CopyOnSelect, bool RightClickPaste, IReadOnlyList<HighlightStyle> Highlights, bool BoldAsFont = false, double FontScaleX = 1.0, bool CrispPixels = false, bool UseWin32Gdi = false)
 {
-    public static TerminalAppearance Default { get; } = new(13, 0, 0, "DejaVu Sans Mono", true, TerminalTheme.Default, false, false, [], false, 1.0, false, false);
+    public static TerminalAppearance Default { get; } = new(13, 0, 0, "DejaVu Sans Mono", true, TerminalTheme.Default, true, true, [], false, 1.0, false, false);
 }
 
 /// <summary>Opens a connection for a terminal of the given size.</summary>
