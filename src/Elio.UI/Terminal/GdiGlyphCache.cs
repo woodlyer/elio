@@ -18,8 +18,21 @@ internal sealed class GdiGlyphCache : IDisposable
     private const int Gb2312Charset = 134;
     private const int OutDefaultPrecis = 0;
     private const int ClipDefaultPrecis = 0;
+    private const int DefaultQuality = 0;
     private const int NonAntialiasedQuality = 3;
     private const int AntialiasedQuality = 4;
+
+    // Light-on-dark gamma lift for small anti-aliased GDI text: compensates for linear alpha blending on dark
+    // backgrounds so thin 1px stems at 10-14px stay crisp and readable instead of looking dim and muddy.
+    private static readonly byte[] AlphaBoost = BuildAlphaBoost();
+
+    private static byte[] BuildAlphaBoost()
+    {
+        byte[] lut = new byte[256];
+        for (int i = 0; i < 256; i++)
+            lut[i] = (byte)Math.Clamp((int)Math.Round(Math.Pow(i / 255.0, 0.72) * 255.0), 0, 255);
+        return lut;
+    }
     private const int FixedPitch = 1;
     private const int DefaultPitch = 0;
     private const int TransparentBk = 1;
@@ -116,11 +129,16 @@ internal sealed class GdiGlyphCache : IDisposable
         // otherwise default to NSimSun with cWidth = _cellWidthPx so CJK glyphs fill the 2-cell slot squarely.
         string cjkFace = IsCjkFace(face) ? face : "NSimSun";
         int cjkHeightPx = Math.Max(6, Math.Min(pixelHeight, _cellHeightPx));
+        // For NSimSun/SimSun at small sizes (<= 16px), DEFAULT_QUALITY lets Windows use crisp embedded bitmap strikes
+        // just like MobaXterm and PuTTY.
+        int cjkQuality = !crispPixels && cjkHeightPx <= 16 && (cjkFace.Equals("NSimSun", StringComparison.OrdinalIgnoreCase) || cjkFace.Equals("SimSun", StringComparison.OrdinalIgnoreCase))
+            ? DefaultQuality
+            : quality;
         for (int i = 0; i < 4; i++)
         {
             bool bold = (i & 1) != 0;
             bool italic = (i & 2) != 0;
-            _cjkFonts[i] = CreateGdiFont(cjkFace, cjkHeightPx, bold ? 700 : 400, italic, Gb2312Charset, quality, DefaultPitch, _cellWidthPx);
+            _cjkFonts[i] = CreateGdiFont(cjkFace, cjkHeightPx, bold ? 700 : 400, italic, Gb2312Charset, cjkQuality, DefaultPitch, _cellWidthPx);
         }
 
         prev = SelectObject(_hdc, _cjkFonts[0]);
@@ -213,13 +231,14 @@ internal sealed class GdiGlyphCache : IDisposable
         SelectObject(_hdc, prevBmp);
         SelectObject(_hdc, prev);
 
-        // Convert white-on-black DIB coverage into premultiplied white alpha pixels for tinting with SKColorFilter.
+        // Convert white-on-black DIB coverage into premultiplied white alpha pixels for tinting with SKColorFilter,
+        // applying a light-on-dark gamma lift so small fonts stay sharp and legible.
         for (int i = 0; i < buffer.Length; i += 4)
         {
             byte b = buffer[i];
             byte g = buffer[i + 1];
             byte r = buffer[i + 2];
-            byte a = Math.Max(r, Math.Max(g, b));
+            byte a = AlphaBoost[Math.Max(r, Math.Max(g, b))];
             buffer[i] = a;
             buffer[i + 1] = a;
             buffer[i + 2] = a;

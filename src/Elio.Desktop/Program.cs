@@ -161,12 +161,13 @@ internal static partial class Program
     }
 
     // Also called by the Avalonia designer.
-    // RedirectionSurface avoids WinUIComposition/DirectComposition virtual surface tile pools on Windows,
-    // where ANGLE + DWM can momentarily composite a stale buffer from seconds earlier (e.g. a cleared vim screen).
+    // Software rendering + RedirectionSurface on Windows avoids loading ANGLE/D3D11/GPU shader compilers (~150-200 MB
+    // saved, matching native Win32 terminals) and eliminates WinUIComposition/DirectComposition stale-frame flashes.
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UsePlatformDetect()
         .With(new Win32PlatformOptions
         {
+            RenderingMode = [Win32RenderingMode.Software],
             CompositionMode = [Win32CompositionMode.RedirectionSurface],
         })
         .LogToTrace();

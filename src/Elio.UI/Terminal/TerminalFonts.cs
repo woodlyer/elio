@@ -30,7 +30,9 @@ internal sealed class TerminalFonts
     };
 
     private static readonly Dictionary<string, SKTypeface[]> Loaded = [];
+    private const int MaxCachedFonts = 6;
     private static readonly Dictionary<(string, double, double, double, double, double, bool, bool), TerminalFonts> Cache = [];
+    private static readonly Queue<(string, double, double, double, double, double, bool, bool)> CacheOrder = [];
 
     private readonly float _size;
     private readonly float _lineSpacing;
@@ -67,7 +69,18 @@ internal sealed class TerminalFonts
         lock (Cache)
         {
             var key = (name, scale, size, lineSpacing, letterSpacing, clampedScaleX, crispPixels, gdi);
-            if (!Cache.TryGetValue(key, out TerminalFonts? fonts)) Cache[key] = fonts = new TerminalFonts(scale, (float)size, (float)lineSpacing, (float)letterSpacing, name, (float)clampedScaleX, crispPixels, gdi);
+            if (!Cache.TryGetValue(key, out TerminalFonts? fonts))
+            {
+                while (Cache.Count >= MaxCachedFonts && CacheOrder.Count > 0)
+                {
+                    var oldest = CacheOrder.Dequeue();
+                    if (Cache.Remove(oldest, out TerminalFonts? evicted) && evicted.GdiCache is IDisposable disposable)
+                        disposable.Dispose();
+                }
+
+                Cache[key] = fonts = new TerminalFonts(scale, (float)size, (float)lineSpacing, (float)letterSpacing, name, (float)clampedScaleX, crispPixels, gdi);
+                CacheOrder.Enqueue(key);
+            }
             return fonts;
         }
     }
